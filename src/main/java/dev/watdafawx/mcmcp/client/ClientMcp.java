@@ -52,6 +52,7 @@ import dev.watdafawx.mcmcp.metrics.GcMonitor;
 import dev.watdafawx.mcmcp.metrics.TickStats;
 import dev.watdafawx.mcmcp.metrics.WorldState;
 import dev.watdafawx.mcmcp.spark.SparkBridge;
+import com.packmaster.mcp.PackMasterMcpTools;
 
 /** The game client's MCP server. In singleplayer it also reaches the integrated server. */
 public final class ClientMcp {
@@ -83,6 +84,7 @@ public final class ClientMcp {
         }
         mcp = new McpServer("minecraft-client", McMcp.version(), McMcp.INSTRUCTIONS);
         registerTools(mcp);
+        PackMasterMcpTools.register(mcp, ClientMcp::server);
         try {
             mcp.start(bind, Config.CLIENT_PORT.get(), token, loopback ? NetRules.loopbackOnly() : NetRules.lanAllowlist(Config.SERVER_ALLOWLIST.get()));
         } catch (Exception e) {
