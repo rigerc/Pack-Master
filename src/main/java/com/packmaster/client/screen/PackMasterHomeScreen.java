@@ -55,8 +55,11 @@ public final class PackMasterHomeScreen extends Screen {
         int textTop = top + 58;
         int textWidth = panelWidth - 48;
         for (String line : lines()) {
-            textTop += graphics.drawWordWrap(this.font, Component.literal(line), left + 24, textTop, textWidth, 0xFFE0E0E0);
-            textTop += 5;
+            for (var wrapped : this.font.split(Component.literal(line), textWidth)) {
+                graphics.drawString(this.font, wrapped, left + 24, textTop, 0xFFE0E0E0);
+                textTop += 10;
+            }
+            textTop += 4;
         }
     }
 
