@@ -25,6 +25,40 @@ versionRange = "[1.21.1,1.22)"
 ordering = "NONE"
 side = "BOTH"
 
+[[mixins]]
+config = "mcmcp.mixins.json"
+
+[[mods]]
+modId = "mcmcp"
+version = "0.8.1"
+displayName = "MC MCP"
+authors = "watdafawx"
+license = "MIT"
+description = '''
+In-game MCP server for profiling and debugging modpacks. Includes the original MC-MCP client and dedicated-server tools, ghost builder, and optional spark integration.
+'''
+
+[[dependencies.mcmcp]]
+modId = "packmaster"
+type = "required"
+versionRange = "[1.0.1,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.mcmcp]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.0,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.mcmcp]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1,1.22)"
+ordering = "NONE"
+side = "BOTH"
+
 [[dependencies.${mod_id}]]
 modId = "jei"
 type = "optional"
