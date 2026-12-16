@@ -1,50 +1,41 @@
 # Implementation status
 
-Target: Minecraft 1.21.1 / NeoForge 21.1.x / Java 21  
-Optional client integration: JEI 19.76.1.484  
-Working branch: `feat/neoforge-1.21.1-jei-recipe-progression`  
+Target: Minecraft 1.21.1 / NeoForge 21.1.x / Java 21
+Optional client integration: JEI 19.76.1.484
+Bundled MCP transport: MC-MCP 0.8.1 (upstream commit e9217e7b778daaec8b48681778291fe28c98cb77)
+Working branch: feat/neoforge-1.21.1-jei-recipe-progression
 Draft PR: https://github.com/rigerc/Pack-Master/pull/1
 
-## Implemented in the current branch
+## Implemented
 
-- Removed Pack Master's standalone JDK HTTP server, lifecycle hooks, REST handlers, and HTTP-only configuration. Pack Master does not own a second network listener or REST API.
-- Migrated the project to NeoForge ModDev, Java 21, NeoForge mod metadata, and the 1.21.1 API.
-- Migrated the mod entrypoint, config specification, server lifecycle, reload, tick, command event wiring, registry access, recipe holders, advancement holders, loot registries/codecs, item components, enchantments, effects, and other changed APIs.
-- Added Pack Master-local registry adapters backed by Minecraft/NeoForge registries.
-- Added loader-neutral recipe models preserving AND/OR ingredient groups, alternatives, tags, quantities, outputs, provenance, and completeness.
-- Added deterministic producer/consumer indexes, bounded upstream/downstream traversal, and cycle diagnostics.
-- Added conservative progression tier inference with configurable foundational items, declared tier overrides, evidence, confidence, and unclassified-item reporting.
-- Added a runtime recipe snapshot adapter for server and client recipe managers.
-- Added the `recipe_graph` dataset exporter with normalized recipe definitions, producer/consumer indexes, progression assignments, evidence, unclassified items, and cycle diagnostics.
-- Added the target-agnostic `quest_authoring` export preset: JSON Schema, objective/reward catalogs, recipe/progression graph, item catalog, and validation report. It exports a schema/catalog, not authored quest instances.
-- Added a read-only recipe graph query facade for producers, consumers, bounded dependency trees, ingredient alternatives, cycles, and progression tier lookups.
-- Added optional client-side JEI API/runtime dependencies and a progression category that displays recipe inputs, outputs, and tier metadata.
-- Added JUnit tests for recipe graph indexing/traversal, progression inference, and the read-only query facade.
-- Documented the MC-MCP source snapshot and license verification gate in `MC_MCP_VENDORING.md`.
+- Migrated Pack Master from Forge 1.20.1 / Java 17 to NeoForge 1.21.1 / Java 21.
+- Removed Pack Master's standalone JDK HTTP server, lifecycle hooks, REST handlers, and HTTP-only configuration. Pack Master owns no network listener.
+- Vendored MC-MCP Java runtime source, mixin configuration, access transformer, client localization, ghost-builder UI, and Python architect/knowledge source snapshot under MIT. Upstream commit and license notices are recorded in MC_MCP_VENDORING.md, LICENSE-MC-MCP.txt, and THIRD_PARTY_NOTICES.md.
+- Bundled MC-MCP as a second mod ID in the Pack Master jar. Its original client/singleplayer and dedicated-server runtimes, tools, actions, chat bridge, ghost builder, and optional spark integration remain intact.
+- MC-MCP is the only MCP transport: client/integrated server on port 47860 and dedicated server on port 47870. Existing action controls remain disabled by default; dedicated-server token generation and LAN allowlist behavior are retained.
+- Extended MC-MCP's MCP implementation with resources/list, resources/read, prompts/list, and prompts/get, while retaining tools/list and tools/call.
+- Hardened MCP request handling with a bounded worker pool, request-body size limit, per-IP rate limiting, exact /mcp path enforcement, origin validation, and existing bearer-token checks.
+- Added read-only Pack Master MCP tools: pm_status, pm_datasets, pm_recipe_graph_summary, pm_recipe_producers, pm_recipe_consumers, pm_recipe_dependencies, pm_production_chains, pm_progression_tier, and pm_quest_authoring_preview.
+- Added Pack Master MCP resources for status, datasets, recipe graph summary, progression, and quest schema; added prompts for progression analysis and target-agnostic questline design.
+- Added a Pack Master navigation button to the original MC-MCP ghost builder. New sections: Overview, Recipe Explorer, Progression, and Quest Authoring. The existing ghost builder remains the default MC-MCP interface.
+- Added loader-neutral recipe models, deterministic producer/consumer indexes, bounded upstream/downstream traversal, and cycle diagnostics.
+- Added progression inference with configurable foundational items, explicit tier overrides, evidence, confidence, and unclassified-item reporting.
+- Added runtime recipe snapshot adapter, recipe_graph dataset, and target-agnostic quest_authoring export preset.
+- Added optional client-only JEI API/runtime integration and progression recipe category.
+- Added JUnit tests for recipe graph, progression, and query semantics.
 
-## Still outstanding
+## Remaining acceptance work
 
-- Vendor MC-MCP and integrate its existing actions/tools, MCP resources/prompts, and Pack Master read-only `pm_*` quest-authoring tools. This is blocked pending verifiable upstream license text; the current upstream repository metadata declares MIT, but its source tree has no license file.
-- Preserve the MC-MCP default main menu while adding Pack Master, Recipe Explorer, Progression, and Quest Authoring sections. This depends on the MC-MCP integration being legally vendorable.
-- Complete JEI runtime acceptance tests for resource/recipe refresh, client/server connection lifecycle, and optional-mod behavior. The API/plugin compiles; the dedicated-server smoke test confirms no JEI class is needed server-side.
-- Complete interactive client acceptance testing and visual review.
-- Confirm downstream quest-system import against a real target schema; the export schema is intentionally target-agnostic.
-
-## Validation status
-
-- NeoForge 1.21.1 / Java 21 GitHub Actions `test build` passes.
-- Dedicated-server smoke test passes: CI starts the NeoForge server, verifies the Pack Master initialization log, and confirms the server reaches its normal `Done` startup message.
-- JEI API integration compiles against JEI 19.76.1.484.
-- The query-service test fixture was corrected to expect the graph's deterministic sorted alternative order; the subsequent full test/build run passed.
-- No local interactive Minecraft client or JEI UI test has been completed.
-- The feature PR remains a draft and is not ready to merge as a complete MC-MCP integration.
-
-Successful CI run: https://github.com/rigerc/Pack-Master/actions/runs/49695838717
+- Run the full CI build and dedicated-server smoke test after MC-MCP vendoring/integration changes.
+- Complete an interactive Minecraft client test for the ghost builder, Pack Master navigation, JEI category, and optional-mod behavior.
+- Verify MCP protocol behavior with a real MCP client for client and dedicated-server endpoints, including resources/prompts and bearer-token rejection.
+- Verify LLM ghost generation after a user configures Python, the architect virtual environment, and their own API key. The key is not bundled.
+- Confirm downstream quest-system import against a real target schema; the authoring schema is intentionally target-agnostic.
 
 ## Architecture constraints
 
-- Pack Master must not start a standalone HTTP server or expose REST endpoints.
-- MC-MCP is the only external MCP transport.
+- MC-MCP is the only external MCP transport. Do not reintroduce a Pack Master HTTP server or REST API.
 - JEI is optional and client-only; no JEI types may be referenced by common/dedicated-server entrypoints.
-- Recipe graph and progression analysis remain loader-neutral and independent of JEI/MCP.
-- Pack Master quest-authoring MCP tools remain read-only; export preview returns data and does not write files.
+- Recipe graph and progression logic remain independent of JEI/MCP.
+- All Pack Master quest-authoring MCP tools are read-only. Export preview returns data and does not write files.
+- Existing MC-MCP actions retain their upstream config gates; arbitrary command execution remains separately gated by actionsCommands.
