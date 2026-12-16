@@ -69,7 +69,7 @@ public class GameDataIndex {
 
             // Spawn egg check
             if (entry.getValue() instanceof SpawnEggItem eggItem) {
-                var entityType = eggItem.getType(null);
+                var entityType = eggItem.getType(eggItem.getDefaultInstance());
                 if (entityType != null) {
                     ResourceLocation entityId = ForgeRegistries.ENTITY_TYPES.getKey(entityType);
                     if (entityId != null) {
