@@ -13,8 +13,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 
@@ -50,6 +53,22 @@ public final class McpServer {
     }
 
     public record Tool(String name, String description, JsonObject inputSchema, boolean readOnly, Handler handler) {}
+    public record Resource(String uri, String name, String description, String mimeType, Handler handler) {}
+    public record PromptArgument(String name, String description, boolean required) {}
+    public record Prompt(String name, String description, List<PromptArgument> arguments, Handler handler) {}
+
+    private static final int MAX_REQUEST_BYTES = 1_048_576;
+    private static final int MAX_REQUESTS_PER_MINUTE = 120;
+    private static final ConcurrentHashMap<String, RequestWindow> RATE_LIMITS = new ConcurrentHashMap<>();
+    private static final class RequestWindow {
+        private long started = System.nanoTime();
+        private int count;
+        synchronized boolean allow() {
+            long now = System.nanoTime();
+            if (now - started >= TimeUnit.MINUTES.toNanos(1)) { started = now; count = 0; }
+            return ++count <= MAX_REQUESTS_PER_MINUTE;
+        }
+    }
 
     /** Thrown by a handler for an expected failure; reported as a tool error, not logged. */
     public static final class ToolError extends RuntimeException {
@@ -60,6 +79,8 @@ public final class McpServer {
     private final String version;
     private final String instructions;
     private final Map<String, Tool> tools = new LinkedHashMap<>();
+    private final Map<String, Resource> resources = new LinkedHashMap<>();
+    private final Map<String, Prompt> prompts = new LinkedHashMap<>();
     /** Decides per call whether a tool is currently enabled (config can change at runtime). */
     private volatile Predicate<Tool> gate = t -> true;
     private HttpServer http;
@@ -74,6 +95,9 @@ public final class McpServer {
     public synchronized void add(Tool tool) {
         tools.put(tool.name(), tool);
     }
+
+    public synchronized void addResource(Resource resource) { resources.put(resource.uri(), resource); }
+    public synchronized void addPrompt(Prompt prompt) { prompts.put(prompt.name(), prompt); }
 
     public void setGate(Predicate<Tool> gate) {
         this.gate = gate;
@@ -93,11 +117,12 @@ public final class McpServer {
     public void start(String bind, int port, String token, Predicate<InetAddress> allowed) throws IOException {
         http = HttpServer.create(new InetSocketAddress(InetAddress.getByName(bind), port), 16);
         AtomicInteger n = new AtomicInteger();
-        pool = Executors.newCachedThreadPool(r -> {
-            Thread t = new Thread(r, "mcmcp-http-" + n.incrementAndGet());
-            t.setDaemon(true);
-            return t;
-        });
+        pool = new ThreadPoolExecutor(2, 8, 30L, TimeUnit.SECONDS,
+                new ArrayBlockingQueue<>(64), r -> {
+                    Thread t = new Thread(r, "mcmcp-http-" + n.incrementAndGet());
+                    t.setDaemon(true);
+                    return t;
+                }, new ThreadPoolExecutor.CallerRunsPolicy());
         http.setExecutor(pool);
         byte[] tokenBytes = token == null || token.isEmpty() ? null : token.getBytes(StandardCharsets.UTF_8);
         http.createContext("/", ex -> {
@@ -147,13 +172,12 @@ public final class McpServer {
                 return;
             }
         }
+        String path = ex.getRequestURI().getPath();
+        if (!allowRate(remote)) { send(ex, 429, "text/plain", "rate limit exceeded"); return; }
         switch (ex.getRequestMethod()) {
-            case "POST" -> post(ex);
-            case "DELETE" -> send(ex, 200, "text/plain", "");
-            case "GET" -> {
-                if (ex.getRequestURI().getPath().equals("/health")) send(ex, 200, "text/plain", "ok");
-                else send(ex, 405, "text/plain", "no SSE stream; POST JSON-RPC to /mcp");
-            }
+            case "POST" -> { if (!"/mcp".equals(path)) send(ex, 404, "text/plain", "not found"); else post(ex); }
+            case "DELETE" -> { if (!"/mcp".equals(path)) send(ex, 404, "text/plain", "not found"); else send(ex, 200, "text/plain", ""); }
+            case "GET" -> { if ("/health".equals(path)) send(ex, 200, "text/plain", "ok"); else send(ex, 405, "text/plain", "POST JSON-RPC to /mcp"); }
             default -> send(ex, 405, "text/plain", "method not allowed");
         }
     }
@@ -161,7 +185,12 @@ public final class McpServer {
     private void post(HttpExchange ex) throws IOException {
         JsonElement body;
         try (InputStream in = ex.getRequestBody()) {
-            body = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            byte[] bytes = in.readNBytes(MAX_REQUEST_BYTES + 1);
+            if (bytes.length > MAX_REQUEST_BYTES) {
+                send(ex, 413, "application/json", GSON.toJson(error(JsonNull.INSTANCE, -32600, "request too large")));
+                return;
+            }
+            body = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8));
         } catch (Exception e) {
             send(ex, 400, "application/json", GSON.toJson(error(JsonNull.INSTANCE, -32700, "parse error")));
             return;
@@ -230,14 +259,71 @@ public final class McpServer {
                     yield result(id, r);
                 }
                 case "tools/call" -> result(id, callTool(params));
-                case "resources/list" -> result(id, single("resources", new JsonArray()));
+                case "resources/list" -> {
+                    JsonArray list = new JsonArray();
+                    synchronized (this) { for (Resource r : resources.values()) {
+                        JsonObject item = new JsonObject();
+                        item.addProperty("uri", r.uri()); item.addProperty("name", r.name());
+                        item.addProperty("description", r.description()); item.addProperty("mimeType", r.mimeType());
+                        list.add(item);
+                    }}
+                    yield result(id, single("resources", list));
+                }
+                case "resources/read" -> result(id, readResource(params));
                 case "resources/templates/list" -> result(id, single("resourceTemplates", new JsonArray()));
-                case "prompts/list" -> result(id, single("prompts", new JsonArray()));
+                case "prompts/list" -> {
+                    JsonArray list = new JsonArray();
+                    synchronized (this) { for (Prompt p : prompts.values()) {
+                        JsonObject item = new JsonObject(); item.addProperty("name", p.name()); item.addProperty("description", p.description());
+                        JsonArray args = new JsonArray();
+                        for (PromptArgument a : p.arguments()) {
+                            JsonObject arg = new JsonObject(); arg.addProperty("name", a.name());
+                            arg.addProperty("description", a.description()); arg.addProperty("required", a.required()); args.add(arg);
+                        }
+                        item.add("arguments", args); list.add(item);
+                    }}
+                    yield result(id, single("prompts", list));
+                }
+                case "prompts/get" -> result(id, getPrompt(params));
                 default -> error(id, -32601, "method not found: " + method);
             };
         } catch (Exception ex) {
             return error(id, -32603, String.valueOf(ex.getMessage()));
         }
+    }
+
+    private JsonObject readResource(JsonObject params) throws Exception {
+        String uri = params.has("uri") ? params.get("uri").getAsString() : "";
+        Resource resource;
+        synchronized (this) { resource = resources.get(uri); }
+        if (resource == null) throw new IllegalArgumentException("unknown resource: " + uri);
+        Object value = resource.handler().call(new JsonObject());
+        JsonObject content = new JsonObject();
+        content.addProperty("uri", uri); content.addProperty("mimeType", resource.mimeType());
+        content.addProperty("text", value instanceof String s ? s : GSON.toJson(value));
+        JsonArray contents = new JsonArray(); contents.add(content);
+        return single("contents", contents);
+    }
+
+    private JsonObject getPrompt(JsonObject params) throws Exception {
+        String name = params.has("name") ? params.get("name").getAsString() : "";
+        Prompt prompt;
+        synchronized (this) { prompt = prompts.get(name); }
+        if (prompt == null) throw new IllegalArgumentException("unknown prompt: " + name);
+        JsonObject args = params.has("arguments") && params.get("arguments").isJsonObject() ? params.getAsJsonObject("arguments") : new JsonObject();
+        Object value = prompt.handler().call(args);
+        JsonObject content = new JsonObject(); content.addProperty("type", "text");
+        content.addProperty("text", value instanceof String s ? s : GSON.toJson(value));
+        JsonObject message = new JsonObject(); message.addProperty("role", "user"); message.add("content", content);
+        JsonArray messages = new JsonArray(); messages.add(message);
+        JsonObject result = new JsonObject(); result.addProperty("description", prompt.description()); result.add("messages", messages);
+        return result;
+    }
+
+    private static boolean allowRate(InetAddress remote) {
+        String key = remote.getHostAddress();
+        if (RATE_LIMITS.size() > 512) RATE_LIMITS.entrySet().removeIf(e -> System.nanoTime() - e.getValue().started > TimeUnit.MINUTES.toNanos(2));
+        return RATE_LIMITS.computeIfAbsent(key, ignored -> new RequestWindow()).allow();
     }
 
     private JsonObject callTool(JsonObject params) {
