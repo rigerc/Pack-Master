@@ -233,6 +233,13 @@ public final class McpServer {
                     JsonObject toolCaps = new JsonObject();
                     toolCaps.addProperty("listChanged", false); // clients re-list on reconnect; disabled tools also refuse calls
                     caps.add("tools", toolCaps);
+                    JsonObject resourceCaps = new JsonObject();
+                    resourceCaps.addProperty("subscribe", false);
+                    resourceCaps.addProperty("listChanged", false);
+                    caps.add("resources", resourceCaps);
+                    JsonObject promptCaps = new JsonObject();
+                    promptCaps.addProperty("listChanged", false);
+                    caps.add("prompts", promptCaps);
                     r.add("capabilities", caps);
                     JsonObject info = new JsonObject();
                     info.addProperty("name", name);
