@@ -32,8 +32,14 @@ Pack Master exports a normalized recipe graph with AND/OR ingredient groups, alt
 ### JEI integration
 When JEI is installed, an optional client-only category exposes recipe dependencies and inferred progression tiers. JEI is not required on dedicated servers.
 
-### External tool integration
-MC-MCP is intended to provide the only MCP transport. Pack Master does not start its own HTTP server or REST endpoint. The source-vendoring step is gated on upstream license text verification.
+### MCP integration (MC-MCP)
+MC-MCP is bundled in this jar and is the only network transport. Its original profiling, world inspection, chat bridge, ghost builder, and optional action tools are retained for both the client/integrated server and dedicated server. Pack Master adds read-only pm_* tools, resources, and prompts for datasets, recipes, progression, and quest authoring. No Pack Master REST server or second listener is started.
+
+- Client/singleplayer: http://127.0.0.1:47860/mcp
+- Dedicated server: http://127.0.0.1:47870/mcp (bearer token generated in config/mcmcp-common.toml)
+- Actions remain disabled by default; configure [features] actions = true to enable the existing MC-MCP action group. actionsCommands separately gates arbitrary command execution.
+- Press G or run /ghost gui for the original MC-MCP ghost builder. Its new Pack Master button opens Overview, Recipe Explorer, Progression, and Quest Authoring sections.
+- architect/README.md documents the optional Python environment needed for LLM-backed ghost generation.
 
 ### Lag Diagnostics
 Built-in server tick profiling, chunk scanning, and lag spike monitoring (requires dev mode).
@@ -53,7 +59,7 @@ Built-in auditors cross-check pack-authored config files and mod metadata agains
 2. Place `packmaster-1.0.1+neoforge-1.21.1.jar` in your `mods/` folder
 3. Optionally install JEI for the progression recipe category
 4. Start the server or singleplayer world
-5. Use `/pm` or `/packmaster` commands (requires OP level 2)
+5. Use `/pm` or `/packmaster` commands (requires OP level 2); connect MCP clients to the MC-MCP endpoint above
 
 ---
 
