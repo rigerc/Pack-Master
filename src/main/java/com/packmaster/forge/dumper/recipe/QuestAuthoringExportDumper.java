@@ -107,6 +107,26 @@ public final class QuestAuthoringExportDumper implements DatasetDumper {
                 errors.size(), System.currentTimeMillis() - started, outputDir, errors);
     }
 
+    /** In-memory, read-only MCP preview using the exact same schema/catalog serializers as file export. */
+    public static JsonObject schemaPreview() {
+        JsonObject preview = new JsonObject();
+        preview.add("quest_schema", createQuestSchema());
+        preview.add("objective_types", createObjectiveTypes());
+        preview.add("reward_types", createRewardTypes());
+        preview.addProperty("quest_instances_exported", 0);
+        return preview;
+    }
+
+    /** Builds the complete quest-authoring export payload without writing to disk. */
+    public static JsonObject preview(RecipeGraph graph, String timestamp) {
+        ProgressionTierAnalyzer.Analysis tiers = analyze(graph);
+        JsonObject preview = schemaPreview();
+        preview.add("recipe_graph", serializeGraph(graph, tiers, timestamp));
+        preview.add("catalog", serializeCatalog(graph, tiers));
+        preview.add("validation_report", serializeValidation(graph, tiers, timestamp));
+        return preview;
+    }
+
     private static ProgressionTierAnalyzer.Analysis analyze(RecipeGraph graph) {
         Set<String> foundations = new HashSet<>(PackMasterConfig.FOUNDATIONAL_ITEMS.get());
         Map<String, Integer> declared = new HashMap<>();
