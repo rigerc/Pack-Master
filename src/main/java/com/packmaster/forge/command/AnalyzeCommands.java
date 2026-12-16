@@ -21,7 +21,7 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.packmaster.neoforge.compat.ForgeRegistries;
 
 import java.nio.file.Path;
 import java.util.*;
@@ -111,7 +111,7 @@ public class AnalyzeCommands {
         CompletableFuture.runAsync(() -> {
             ResourceLocation itemId;
             try {
-                itemId = new ResourceLocation(itemIdStr);
+                itemId = ResourceLocation.parse(itemIdStr);
             } catch (Exception e) {
                 server.execute(() -> source.sendFailure(Component.literal(
                         "[Pack Master] Invalid resource ID: " + itemIdStr)));
@@ -151,7 +151,7 @@ public class AnalyzeCommands {
         CompletableFuture.runAsync(() -> {
             ResourceLocation itemId;
             try {
-                itemId = new ResourceLocation(itemIdStr);
+                itemId = ResourceLocation.parse(itemIdStr);
             } catch (Exception e) {
                 server.execute(() -> source.sendFailure(Component.literal(
                         "[Pack Master] Invalid resource ID: " + itemIdStr)));
@@ -294,7 +294,7 @@ public class AnalyzeCommands {
         MinecraftServer server = source.getServer();
 
         CompletableFuture.runAsync(() -> {
-            List<ConflictQuery.EnchantmentConflict> conflicts = ConflictQuery.enchantmentConflicts(namespace);
+            List<ConflictQuery.EnchantmentConflict> conflicts = ConflictQuery.enchantmentConflicts(namespace, source.getServer().registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT));
 
             server.execute(() -> {
                 if (conflicts.isEmpty()) {
@@ -334,7 +334,7 @@ public class AnalyzeCommands {
         CompletableFuture.runAsync(() -> {
             ResourceLocation entryId;
             try {
-                entryId = new ResourceLocation(entryIdStr);
+                entryId = ResourceLocation.parse(entryIdStr);
             } catch (Exception e) {
                 server.execute(() -> source.sendFailure(Component.literal(
                         "[Pack Master] Invalid resource ID: " + entryIdStr)));

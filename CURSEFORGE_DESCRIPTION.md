@@ -39,10 +39,11 @@ Built-in queries answer common questions:
 /pm search --regex "iron|gold"
 ```
 
-### Export
-- CSV/TSV for spreadsheets
-- Markdown summary reports
-- KubeJS and CraftTweaker starter scripts
+### Recipe Graph, Progression, and Quest Authoring
+- AND/OR ingredient groups, tags, alternatives, producers/consumers, bounded dependency chains, and cycle diagnostics
+- Configurable foundational items and explicit tier overrides with evidence/confidence and unclassified items
+- Optional client-only JEI progression category (JEI is not required on dedicated servers)
+- Target-agnostic quest-authoring export with JSON Schema, objective/reward catalogs, recipe catalog, and validation report
 
 ### Audit Your Pack
 Built-in auditors surface problems before they break your players:
@@ -111,28 +112,19 @@ Edit `packmaster.toml` in your config directory:
 - `pretty_json` -- Pretty-print output (default: `true`)
 - `dump_on_world_load` -- Auto-dump on server start (default: `false`)
 - `max_parallelism` -- Thread count for parallel dumps (default: half your CPUs)
-- `allow_http_api` -- Enable REST API for external tools (default: `false`)
 
 ---
 
-## HTTP API
-
-Enable with `allow_http_api = true` in config. Provides REST endpoints for external tool integration:
-- `GET /api/v1/status`
-- `GET /api/v1/datasets`
-- `GET /api/v1/runs`
-- `GET /api/v1/search?q=diamond`
-
-Localhost-only by default with bearer token authentication.
-
----
+## External tool integration
+MC-MCP is intended to provide the only MCP transport. Pack Master does not start a standalone HTTP server or REST API. MC-MCP source vendoring remains gated on upstream license text verification.
 
 ## Compatibility
 
-- Minecraft 1.20.1
-- Forge 47.3.0+
-- Server-side only (works in singleplayer and dedicated servers)
-- No dependencies beyond Forge
+- Minecraft 1.21.1
+- NeoForge 21.1.x
+- Java 21
+- JEI 19.76.1.484 is optional and client-only
+- Works on logical servers; no Pack Master-owned network listener
 
 ---
 

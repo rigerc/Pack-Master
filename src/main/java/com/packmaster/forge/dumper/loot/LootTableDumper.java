@@ -7,8 +7,8 @@ import com.packmaster.common.io.AtomicFileWriter;
 import com.packmaster.common.util.PathSanitizer;
 import com.packmaster.common.util.StableJson;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.level.storage.loot.LootDataManager;
 import net.minecraft.world.level.storage.loot.LootDataType;
 import net.minecraft.world.level.storage.loot.LootTable;
 
@@ -52,11 +52,11 @@ public class LootTableDumper implements DatasetDumper {
         }
 
         JsonArray indexEntries = new JsonArray();
-        LootDataManager lootData = server.getLootData();
+        var lootData = server.reloadableRegistries();
 
         // Collect all loot table IDs
         List<ResourceLocation> lootTableIds = new ArrayList<>();
-        lootData.getKeys(LootDataType.TABLE).forEach(lootTableIds::add);
+        lootData.getKeys(LootDataType.TABLE.registryKey()).forEach(lootTableIds::add);
         lootTableIds.sort(Comparator.comparing(ResourceLocation::toString));
 
         for (ResourceLocation id : lootTableIds) {
@@ -73,7 +73,8 @@ public class LootTableDumper implements DatasetDumper {
             }
 
             try {
-                LootTable table = lootData.getLootTable(id);
+                ResourceKey<LootTable> tableKey = ResourceKey.create(LootDataType.TABLE.registryKey(), id);
+                LootTable table = lootData.getLootTable(tableKey);
 
                 JsonObject json = new JsonObject();
                 json.addProperty("id", id.toString());
@@ -86,7 +87,7 @@ public class LootTableDumper implements DatasetDumper {
                 json.addProperty("param_set", table.getParamSet().toString());
 
                 // Full loot table data via Mojang's Gson serializer
-                JsonElement fullData = LootTableSerializer.serialize(table);
+                JsonElement fullData = LootTableSerializer.serialize(table, server.registryAccess());
                 if (fullData != null && fullData.isJsonObject()) {
                     JsonObject fullObj = fullData.getAsJsonObject();
                     // Merge the serialized loot table fields into our json

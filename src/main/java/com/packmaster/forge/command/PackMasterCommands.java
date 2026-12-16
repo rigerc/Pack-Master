@@ -114,7 +114,7 @@ public class PackMasterCommands {
                         .dryRun(dryRun)
                         .build();
 
-                Path gameDir = server.getServerDirectory().toPath();
+                Path gameDir = server.getServerDirectory();
                 DumpRunner.DumpRunResult result = DumpRunner.execute(request, server, gameDir);
                 sendResult(source, result);
             } catch (Exception e) {
@@ -145,7 +145,7 @@ public class PackMasterCommands {
         String resourceId = StringArgumentType.getString(ctx, "resource_id");
 
         DumpFilter filter = new DumpFilter()
-                .withSpecificId(new ResourceLocation(resourceId));
+                .withSpecificId(ResourceLocation.parse(resourceId));
         return executeDump(ctx, datasetId, filter, false, null);
     }
 
@@ -155,7 +155,7 @@ public class PackMasterCommands {
 
         CommandSourceStack source = ctx.getSource();
         MinecraftServer server = source.getServer();
-        Path gameDir = server.getServerDirectory().toPath();
+        Path gameDir = server.getServerDirectory();
         Path output;
         try {
             output = PathSanitizer.assertWithinRoot(gameDir, Path.of(outputPath));
@@ -201,7 +201,7 @@ public class PackMasterCommands {
                     builder.outputRoot(outputOverride);
                 }
 
-                Path gameDir = server.getServerDirectory().toPath();
+                Path gameDir = server.getServerDirectory();
                 DumpRunner.DumpRunResult result = DumpRunner.execute(builder.build(), server, gameDir);
                 sendResult(source, result);
             } catch (Exception e) {

@@ -10,7 +10,7 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.packmaster.neoforge.compat.ForgeRegistries;
 
 import java.util.*;
 
@@ -66,7 +66,7 @@ public class EntityDumper extends AbstractRegistryDumper<EntityType<?>> {
 
         // Default loot table
         try {
-            ResourceLocation lootTable = entityType.getDefaultLootTable();
+            ResourceLocation lootTable = entityType.getDefaultLootTable().location();
             if (lootTable != null) {
                 json.addProperty("default_loot_table", lootTable.toString());
             }
@@ -88,8 +88,9 @@ public class EntityDumper extends AbstractRegistryDumper<EntityType<?>> {
                 for (var attrEntry : ForgeRegistries.ATTRIBUTES.getEntries()) {
                     Attribute attr = attrEntry.getValue();
                     try {
-                        if (supplier.hasAttribute(attr)) {
-                            double val = supplier.getBaseValue(attr);
+                        var attributeHolder = net.minecraft.core.registries.BuiltInRegistries.ATTRIBUTE.wrapAsHolder(attr);
+                        if (supplier.hasAttribute(attributeHolder)) {
+                            double val = supplier.getBaseValue(attributeHolder);
                             ResourceLocation attrId = attrEntry.getKey().location();
                             attrs.addProperty(attrId.toString(), val);
                         }

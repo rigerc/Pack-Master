@@ -9,9 +9,9 @@ import com.packmaster.common.util.PathSanitizer;
 import com.packmaster.common.util.StableJson;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
-import net.minecraftforge.registries.IForgeRegistry;
-import net.minecraftforge.registries.tags.ITag;
-import net.minecraftforge.registries.tags.ITagManager;
+import com.packmaster.neoforge.compat.IForgeRegistry;
+import com.packmaster.neoforge.compat.ITag;
+import com.packmaster.neoforge.compat.ITagManager;
 
 import java.io.IOException;
 import java.nio.file.Path;

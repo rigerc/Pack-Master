@@ -2,30 +2,26 @@ package com.packmaster.forge.event;
 
 import com.packmaster.common.config.PackMasterConfig;
 import com.packmaster.common.lag.LagSessionManager;
-import net.minecraft.server.MinecraftServer;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
-/**
- * Handles server tick events to drive lag diagnostics tick collection.
- * Early-returns with zero overhead when disabled via config.
- */
+/** Collects server tick timings for the optional lag diagnostics subsystem. */
 public class TickEventHandler {
+    @SubscribeEvent
+    public void onServerTickPre(ServerTickEvent.Pre event) {
+        if (!enabled()) return;
+        LagSessionManager manager = LagSessionManager.getInstance();
+        if (manager != null) manager.onServerTickStart();
+    }
 
     @SubscribeEvent
-    public void onServerTick(TickEvent.ServerTickEvent event) {
-        if (!PackMasterConfig.DEV_MODE.get() || !PackMasterConfig.ALLOW_LAG_COMMANDS.get()) {
-            return;
-        }
+    public void onServerTickPost(ServerTickEvent.Post event) {
+        if (!enabled()) return;
+        LagSessionManager manager = LagSessionManager.getInstance();
+        if (manager != null) manager.onServerTickEnd(event.getServer());
+    }
 
-        LagSessionManager mgr = LagSessionManager.getInstance();
-        if (mgr == null) return;
-
-        if (event.phase == TickEvent.Phase.START) {
-            mgr.onServerTickStart();
-        } else if (event.phase == TickEvent.Phase.END) {
-            MinecraftServer server = event.getServer();
-            mgr.onServerTickEnd(server);
-        }
+    private static boolean enabled() {
+        return PackMasterConfig.DEV_MODE.get() && PackMasterConfig.ALLOW_LAG_COMMANDS.get();
     }
 }

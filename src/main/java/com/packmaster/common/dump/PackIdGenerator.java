@@ -4,9 +4,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.packmaster.common.util.HashUtil;
 import com.packmaster.common.util.StableJson;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.fml.loading.FMLLoader;
-import net.minecraftforge.forgespi.language.IModInfo;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.loading.FMLLoader;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -21,7 +20,7 @@ public final class PackIdGenerator {
     public static String generate() {
         JsonObject canonical = new JsonObject();
         canonical.addProperty("mc_version", getMinecraftVersion());
-        canonical.addProperty("forge_version", getForgeVersion());
+        canonical.addProperty("neoforge_version", getNeoForgeVersion());
 
         JsonArray mods = new JsonArray();
         getModList().stream()
@@ -44,8 +43,8 @@ public final class PackIdGenerator {
         return FMLLoader.versionInfo().mcVersion();
     }
 
-    public static String getForgeVersion() {
-        return FMLLoader.versionInfo().forgeVersion();
+    public static String getNeoForgeVersion() {
+        return FMLLoader.versionInfo().neoForgeVersion();
     }
 
     private static volatile String cachedPackMasterVersion;

@@ -181,7 +181,7 @@ public class ExportCommands {
     }
 
     private static Path getOutputRoot(MinecraftServer server) {
-        return server.getServerDirectory().toPath()
+        return server.getServerDirectory()
                 .resolve(PackMasterConfig.OUTPUT_ROOT.get());
     }
 }

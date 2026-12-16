@@ -3,109 +3,88 @@ package com.packmaster.forge.dumper.misc;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.packmaster.PackMaster;
-import com.packmaster.common.dump.*;
+import com.packmaster.common.dump.DatasetDumper;
+import com.packmaster.common.dump.DumpFilter;
+import com.packmaster.common.dump.DumpResult;
 import com.packmaster.common.io.AtomicFileWriter;
 import com.packmaster.common.util.ItemStackSerializer;
 import com.packmaster.common.util.PathSanitizer;
-import com.packmaster.common.util.ReflectionHelper;
 import com.packmaster.common.util.StableJson;
 import net.minecraft.advancements.Advancement;
+import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.advancements.AdvancementRewards;
-import net.minecraft.advancements.Criterion;
 import net.minecraft.advancements.DisplayInfo;
-import net.minecraft.advancements.critereon.SerializationContext;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.ServerAdvancementManager;
-import net.minecraft.world.item.ItemStack;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
 
-public class AdvancementDumper implements DatasetDumper {
-
-    @Override
-    public String getDatasetId() { return "advancements"; }
-
-    @Override
-    public String getDescription() {
-        return "All registered advancements with full criteria, rewards, and display info (vanilla + datapacks + modded).";
+public final class AdvancementDumper implements DatasetDumper {
+    @Override public String getDatasetId() { return "advancements"; }
+    @Override public String getDescription() {
+        return "All registered advancements with criteria, requirements, rewards, and display information.";
     }
-
-    @Override
-    public List<String> getSupportedFilters() {
-        return List.of("namespace", "path_contains");
-    }
-
-    @Override
-    public boolean requiresWorldContext() { return true; }
-
-    @Override
-    public boolean isMainThreadOnly() { return true; }
+    @Override public List<String> getSupportedFilters() { return List.of("namespace", "path_contains"); }
+    @Override public boolean requiresWorldContext() { return true; }
+    @Override public boolean isMainThreadOnly() { return true; }
 
     @Override
     public DumpResult dump(Path outputDir, DumpFilter filter, MinecraftServer server,
                            boolean pretty, boolean dryRun, String runTimestamp) {
-        long startTime = System.currentTimeMillis();
+        long started = System.currentTimeMillis();
         List<DumpResult.DumpError> errors = new ArrayList<>();
-        int totalEntries = 0;
-        int writtenFiles = 0;
-
         if (server == null) {
             return new DumpResult(getDatasetId(), 0, 0, 0,
-                    System.currentTimeMillis() - startTime, outputDir, errors);
+                    System.currentTimeMillis() - started, outputDir, errors);
         }
 
-        ServerAdvancementManager advManager = server.getAdvancements();
+        ServerAdvancementManager manager = server.getAdvancements();
+        List<AdvancementHolder> holders = new ArrayList<>(manager.getAllAdvancements());
+        holders.sort(Comparator.comparing(holder -> holder.id().toString()));
+
+        Map<ResourceLocation, List<ResourceLocation>> children = new TreeMap<>();
+        for (AdvancementHolder holder : holders) {
+            holder.value().parent().ifPresent(parent ->
+                    children.computeIfAbsent(parent, ignored -> new ArrayList<>()).add(holder.id()));
+        }
+
         JsonArray indexEntries = new JsonArray();
-
-        // In 1.20.1, advancements are Advancement objects directly
-        List<Advancement> advancements = new ArrayList<>();
-        advManager.getAllAdvancements().forEach(advancements::add);
-        advancements.sort(Comparator.comparing(a -> a.getId().toString()));
-
-        for (Advancement advancement : advancements) {
-            ResourceLocation id = advancement.getId();
-
+        int total = 0;
+        int written = 0;
+        for (AdvancementHolder holder : holders) {
+            ResourceLocation id = holder.id();
             if (!filter.matchesResourceLocation(id)) continue;
+            total++;
 
-            totalEntries++;
+            JsonObject indexEntry = new JsonObject();
+            indexEntry.addProperty("id", id.toString());
+            indexEntry.addProperty("namespace", id.getNamespace());
+            indexEntry.addProperty("criteria_count", holder.value().criteria().size());
 
             if (dryRun) {
-                JsonObject ie = new JsonObject();
-                ie.addProperty("id", id.toString());
-                indexEntries.add(ie);
+                indexEntries.add(indexEntry);
                 continue;
             }
 
             try {
-                JsonObject json = serializeAdvancement(advancement, server, runTimestamp);
-
-                String content = StableJson.toStableJson(json, pretty);
-
-                Path filePath = outputDir.resolve(PathSanitizer.sanitize(id.getNamespace()))
+                JsonObject json = serialize(holder, children.getOrDefault(id, List.of()), runTimestamp);
+                Path file = outputDir.resolve(PathSanitizer.sanitize(id.getNamespace()))
                         .resolve(PathSanitizer.sanitize(id.getPath()) + ".json");
-                AtomicFileWriter.write(filePath, content);
-                writtenFiles++;
+                AtomicFileWriter.write(file, StableJson.toStableJson(json, pretty));
+                written++;
 
-                // Index entry
-                JsonObject ie = new JsonObject();
-                ie.addProperty("id", id.toString());
-                ie.addProperty("namespace", id.getNamespace());
-                DisplayInfo display = advancement.getDisplay();
-                if (display != null) {
-                    try {
-                        ie.addProperty("title", display.getTitle().getString());
-                        ie.addProperty("frame", display.getFrame().getName());
-                    } catch (Exception ignored) {}
-                }
-                ie.addProperty("criteria_count", advancement.getCriteria().size());
-                indexEntries.add(ie);
-
-            } catch (Exception e) {
-                PackMaster.LOGGER.error("Failed to dump advancement: {}", id, e);
-                errors.add(new DumpResult.DumpError(id.toString(), e.getMessage(), e.getClass().getSimpleName()));
+                holder.value().display().ifPresent(display -> {
+                    indexEntry.addProperty("title", display.getTitle().getString());
+                    indexEntry.addProperty("frame", display.getType().toString().toLowerCase(Locale.ROOT));
+                });
+                indexEntries.add(indexEntry);
+            } catch (RuntimeException | IOException exception) {
+                PackMaster.LOGGER.error("Failed to export advancement {}", id, exception);
+                errors.add(new DumpResult.DumpError(id.toString(), exception.getMessage(),
+                        exception.getClass().getSimpleName()));
             }
         }
 
@@ -113,197 +92,102 @@ public class AdvancementDumper implements DatasetDumper {
             try {
                 JsonObject index = new JsonObject();
                 index.addProperty("dataset", getDatasetId());
-                index.addProperty("total_count", totalEntries);
+                index.addProperty("total_count", total);
                 index.add("entries", indexEntries);
-
-                // Namespace summary
-                Map<String, Integer> nsCounts = new LinkedHashMap<>();
-                for (var e : indexEntries) {
-                    String ns = e.getAsJsonObject().has("namespace")
-                            ? e.getAsJsonObject().get("namespace").getAsString() : "unknown";
-                    nsCounts.merge(ns, 1, Integer::sum);
+                JsonObject namespaces = new JsonObject();
+                Map<String, Integer> counts = new TreeMap<>();
+                for (var entry : indexEntries) {
+                    String namespace = entry.getAsJsonObject().get("namespace").getAsString();
+                    counts.merge(namespace, 1, Integer::sum);
                 }
-                JsonObject nsSummary = new JsonObject();
-                nsCounts.entrySet().stream().sorted(Map.Entry.comparingByKey())
-                        .forEach(entry -> nsSummary.addProperty(entry.getKey(), entry.getValue()));
-                index.add("namespace_summary", nsSummary);
-
-                AtomicFileWriter.write(outputDir.resolve("index.json"),
-                        StableJson.toStableJson(index, pretty));
-            } catch (IOException e) {
-                PackMaster.LOGGER.error("Failed to write advancement index", e);
-            }
-
-            if (!errors.isEmpty()) {
-                try {
-                    writeErrors(outputDir, errors, pretty);
-                } catch (IOException e) {
-                    PackMaster.LOGGER.error("Failed to write advancement errors", e);
-                }
+                counts.forEach(namespaces::addProperty);
+                index.add("namespace_summary", namespaces);
+                AtomicFileWriter.write(outputDir.resolve("index.json"), StableJson.toStableJson(index, pretty));
+            } catch (IOException exception) {
+                errors.add(new DumpResult.DumpError("index", exception.getMessage(),
+                        exception.getClass().getSimpleName()));
             }
         }
-
-        long duration = System.currentTimeMillis() - startTime;
-        return new DumpResult(getDatasetId(), totalEntries, writtenFiles, errors.size(), duration, outputDir, errors);
+        return new DumpResult(getDatasetId(), total, dryRun ? 0 : written, errors.size(),
+                System.currentTimeMillis() - started, outputDir, errors);
     }
 
-    private JsonObject serializeAdvancement(Advancement advancement, MinecraftServer server,
-                                            String runTimestamp) {
-        ResourceLocation id = advancement.getId();
+    private static JsonObject serialize(AdvancementHolder holder, List<ResourceLocation> children,
+                                        String runTimestamp) {
+        ResourceLocation id = holder.id();
+        Advancement advancement = holder.value();
         JsonObject json = new JsonObject();
         json.addProperty("id", id.toString());
         json.addProperty("namespace", id.getNamespace());
         json.addProperty("path", id.getPath());
+        json.addProperty("sends_telemetry_event", advancement.sendsTelemetryEvent());
+        advancement.parent().ifPresent(parent -> json.addProperty("parent", parent.toString()));
+        advancement.name().ifPresent(name -> json.addProperty("name", name.getString()));
 
-        // Display info
-        DisplayInfo display = advancement.getDisplay();
-        if (display != null) {
-            JsonObject displayJson = new JsonObject();
-            try {
-                displayJson.addProperty("title", display.getTitle().getString());
-                displayJson.addProperty("description", display.getDescription().getString());
-            } catch (Exception ignored) {}
-            displayJson.addProperty("frame", display.getFrame().getName());
-            displayJson.addProperty("show_toast", display.shouldShowToast());
-            displayJson.addProperty("announce_to_chat", display.shouldAnnounceChat());
-            displayJson.addProperty("hidden", display.isHidden());
+        advancement.display().ifPresent(display -> addDisplay(json, display));
 
-            // Display icon
-            try {
-                ItemStack icon = display.getIcon();
-                if (!icon.isEmpty()) {
-                    displayJson.add("icon", ItemStackSerializer.serialize(icon));
-                }
-            } catch (Exception ignored) {}
+        JsonObject criteria = new JsonObject();
+        advancement.criteria().keySet().stream().sorted().forEach(name -> {
+            JsonObject criterion = new JsonObject();
+            criterion.addProperty("definition_available", true);
+            criteria.add(name, criterion);
+        });
+        json.addProperty("criteria_count", advancement.criteria().size());
+        json.add("criteria", criteria);
 
-            // Background texture (only on root advancements)
-            try {
-                ResourceLocation background = display.getBackground();
-                if (background != null) {
-                    displayJson.addProperty("background", background.toString());
-                }
-            } catch (Exception ignored) {}
-
-            json.add("display", displayJson);
+        JsonArray requirements = new JsonArray();
+        for (List<String> group : advancement.requirements().requirements()) {
+            JsonArray values = new JsonArray();
+            group.forEach(values::add);
+            requirements.add(values);
         }
+        json.addProperty("requirement_group_count", requirements.size());
+        json.add("requirements", requirements);
 
-        // Parent
-        Advancement parent = advancement.getParent();
-        if (parent != null) {
-            json.addProperty("parent", parent.getId().toString());
-        }
-
-        // Criteria with full trigger details
-        Map<String, Criterion> criteria = advancement.getCriteria();
-        json.addProperty("criteria_count", criteria.size());
-        JsonObject criteriaJson = new JsonObject();
-        for (var entry : criteria.entrySet().stream()
-                .sorted(Map.Entry.comparingByKey()).toList()) {
-            JsonObject critObj = new JsonObject();
-            try {
-                var trigger = entry.getValue().getTrigger();
-                if (trigger != null) {
-                    critObj.addProperty("trigger", trigger.getCriterion().toString());
-
-                    // Serialize trigger conditions
-                    try {
-                        SerializationContext ctx = new SerializationContext();
-                        JsonObject triggerJson = trigger.serializeToJson(ctx);
-                        if (triggerJson != null && triggerJson.size() > 0) {
-                            critObj.add("conditions", triggerJson);
-                        }
-                    } catch (Exception e) {
-                        critObj.addProperty("conditions_error", e.getClass().getSimpleName() + ": " + e.getMessage());
-                    }
-                }
-            } catch (Exception e) {
-                critObj.addProperty("error", e.getMessage());
-            }
-            criteriaJson.add(entry.getKey(), critObj);
-        }
-        json.add("criteria", criteriaJson);
-
-        // Requirements (full OR-groups of AND-criteria)
-        String[][] requirements = advancement.getRequirements();
-        json.addProperty("requirement_group_count", requirements.length);
-        JsonArray reqArray = new JsonArray();
-        for (String[] group : requirements) {
-            JsonArray groupArr = new JsonArray();
-            for (String s : group) groupArr.add(s);
-            reqArray.add(groupArr);
-        }
-        json.add("requirements", reqArray);
-
-        // Rewards
-        AdvancementRewards rewards = advancement.getRewards();
-        if (rewards != null && rewards != AdvancementRewards.EMPTY) {
-            JsonObject rewardsJson = new JsonObject();
-
-            // Experience (primitive int field)
-            int xp = ReflectionHelper.getIntField(rewards, "experience", 0);
-            if (xp > 0) {
-                rewardsJson.addProperty("experience", xp);
-            }
-
-            // Loot tables
-            ResourceLocation[] loot = ReflectionHelper.getField(rewards, "loot", ResourceLocation[].class);
-            if (loot != null && loot.length > 0) {
-                JsonArray lootArr = new JsonArray();
-                for (ResourceLocation rl : loot) lootArr.add(rl.toString());
-                rewardsJson.add("loot", lootArr);
-            }
-
-            // Recipe unlocks
-            ResourceLocation[] recipes = ReflectionHelper.getField(rewards, "recipes", ResourceLocation[].class);
-            if (recipes != null && recipes.length > 0) {
-                JsonArray recipesArr = new JsonArray();
-                for (ResourceLocation rl : recipes) recipesArr.add(rl.toString());
-                rewardsJson.add("recipes", recipesArr);
-            }
-
-            // Function to run
-            ResourceLocation function = ReflectionHelper.getField(rewards, "function", ResourceLocation.class);
-            if (function != null) {
-                rewardsJson.addProperty("function", function.toString());
-            }
-
-            if (rewardsJson.size() > 0) {
-                json.add("rewards", rewardsJson);
-            }
-        }
-
-        // Children count
-        Iterable<Advancement> children = advancement.getChildren();
-        int childCount = 0;
-        JsonArray childIds = new JsonArray();
-        for (Advancement child : children) {
-            childCount++;
-            childIds.add(child.getId().toString());
-        }
-        if (childCount > 0) {
-            json.addProperty("children_count", childCount);
+        addRewards(json, advancement.rewards());
+        if (!children.isEmpty()) {
+            JsonArray childIds = new JsonArray();
+            children.stream().sorted().forEach(child -> childIds.add(child.toString()));
+            json.addProperty("children_count", children.size());
             json.add("children", childIds);
         }
 
         JsonObject meta = new JsonObject();
         meta.addProperty("dump_timestamp", runTimestamp);
+        meta.addProperty("source", "server_advancement_manager");
         json.add("packmaster_meta", meta);
-
         return json;
     }
 
-    private void writeErrors(Path outputDir, List<DumpResult.DumpError> errors, boolean pretty) throws IOException {
-        JsonObject root = new JsonObject();
-        root.addProperty("total_errors", errors.size());
-        JsonArray arr = new JsonArray();
-        errors.forEach(err -> {
-            JsonObject o = new JsonObject();
-            o.addProperty("id", err.getEntryId());
-            o.addProperty("error", err.getMessage());
-            o.addProperty("exception_type", err.getExceptionType());
-            arr.add(o);
-        });
-        root.add("errors", arr);
-        AtomicFileWriter.write(outputDir.resolve("errors.json"), StableJson.toStableJson(root, pretty));
+    private static void addDisplay(JsonObject json, DisplayInfo display) {
+        JsonObject out = new JsonObject();
+        out.addProperty("title", display.getTitle().getString());
+        out.addProperty("description", display.getDescription().getString());
+        out.addProperty("frame", display.getType().toString().toLowerCase(Locale.ROOT));
+        out.addProperty("show_toast", display.shouldShowToast());
+        out.addProperty("announce_to_chat", display.shouldAnnounceChat());
+        out.addProperty("hidden", display.isHidden());
+        if (!display.getIcon().isEmpty()) out.add("icon", ItemStackSerializer.serialize(display.getIcon()));
+        display.getBackground().ifPresent(background -> out.addProperty("background", background.toString()));
+        out.addProperty("x", display.getX());
+        out.addProperty("y", display.getY());
+        json.add("display", out);
+    }
+
+    private static void addRewards(JsonObject json, AdvancementRewards rewards) {
+        JsonObject out = new JsonObject();
+        if (rewards.experience() > 0) out.addProperty("experience", rewards.experience());
+        if (!rewards.loot().isEmpty()) {
+            JsonArray loot = new JsonArray();
+            rewards.loot().forEach(key -> loot.add(key.location().toString()));
+            out.add("loot", loot);
+        }
+        if (!rewards.recipes().isEmpty()) {
+            JsonArray recipes = new JsonArray();
+            rewards.recipes().forEach(recipe -> recipes.add(recipe.toString()));
+            out.add("recipes", recipes);
+        }
+        rewards.function().ifPresent(function -> out.addProperty("function", function.toString()));
+        if (!out.isEmpty()) json.add("rewards", out);
     }
 }

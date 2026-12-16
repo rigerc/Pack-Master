@@ -4,8 +4,7 @@ import com.packmaster.common.audit.AuditContext;
 import com.packmaster.common.audit.AuditFinding;
 import com.packmaster.common.audit.AuditFinding.Severity;
 import com.packmaster.common.audit.Auditor;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.forgespi.language.IModInfo;
+import net.neoforged.fml.ModList;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -23,7 +22,7 @@ public class ModVersionAuditor implements Auditor {
     private static final String DISPLAY = "Mod Version / Metadata";
 
     // Always-present Minecraft/Forge namespaces skipped from the report.
-    private static final List<String> SKIP_NAMESPACES = List.of("minecraft", "forge");
+    private static final List<String> SKIP_NAMESPACES = List.of("minecraft", "neoforge");
 
     @Override public String getId() { return ID; }
     @Override public String getDisplayName() { return DISPLAY; }
@@ -31,13 +30,13 @@ public class ModVersionAuditor implements Auditor {
     @Override
     public List<AuditFinding> audit(AuditContext context) {
         List<AuditFinding> findings = new ArrayList<>();
-        List<IModInfo> mods = ModList.get().getMods();
+        var mods = ModList.get().getMods();
 
         int missingVersion = 0;
         int suspicious = 0;
         int ok = 0;
 
-        for (IModInfo mod : mods) {
+        for (var mod : mods) {
             String id = mod.getModId();
             if (SKIP_NAMESPACES.contains(id)) continue;
 

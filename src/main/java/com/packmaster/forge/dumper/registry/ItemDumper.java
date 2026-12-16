@@ -1,23 +1,23 @@
 package com.packmaster.forge.dumper.registry;
 
-import com.google.common.collect.Multimap;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.packmaster.common.categorize.Categorizer;
 import com.packmaster.common.categorize.ItemCategorizer;
 import com.packmaster.forge.dumper.AbstractRegistryDumper;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Tier;
 import net.minecraft.world.item.TieredItem;
 import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.packmaster.neoforge.compat.ForgeRegistries;
 
 import java.util.*;
 
@@ -59,11 +59,12 @@ public class ItemDumper extends AbstractRegistryDumper<Item> {
             json.addProperty("display_name", id.getPath());
         }
 
-        // Properties
-        json.addProperty("max_stack_size", item.getMaxStackSize());
-        json.addProperty("max_damage", item.getMaxDamage());
-        json.addProperty("is_edible", item.isEdible());
-        json.addProperty("is_fireproof", item.isFireResistant());
+        // Stack-dependent properties are read from the default component-bearing stack.
+        ItemStack defaultStack = item.getDefaultInstance();
+        json.addProperty("max_stack_size", item.getMaxStackSize(defaultStack));
+        json.addProperty("max_damage", item.getMaxDamage(defaultStack));
+        json.addProperty("is_edible", defaultStack.getFoodProperties(null) != null);
+        json.addProperty("is_fireproof", defaultStack.has(DataComponents.FIRE_RESISTANT));
 
         // Rarity
         try {
@@ -113,38 +114,31 @@ public class ItemDumper extends AbstractRegistryDumper<Item> {
     }
 
     private void addAttributeModifiers(JsonObject json, Item item) {
+        ItemStack stack = item.getDefaultInstance();
         JsonObject allSlots = new JsonObject();
+        for (ItemAttributeModifiers.Entry entry : stack.getAttributeModifiers().modifiers()) {
+            Holder<Attribute> attributeHolder = entry.attribute();
+            Attribute attribute = attributeHolder.value();
+            ResourceLocation attrId = attributeHolder.unwrapKey()
+                    .map(key -> key.location())
+                    .orElseGet(() -> ForgeRegistries.ATTRIBUTES.getKey(attribute));
+            String attrName = attrId != null ? attrId.toString() : attribute.getDescriptionId();
+            AttributeModifier modifier = entry.modifier();
+            String slotName = entry.slot().toString();
 
-        for (EquipmentSlot slot : EquipmentSlot.values()) {
-            Multimap<Attribute, AttributeModifier> modifiers = item.getDefaultAttributeModifiers(slot);
-            if (modifiers.isEmpty()) continue;
-
-            JsonObject slotJson = new JsonObject();
-            for (Map.Entry<Attribute, AttributeModifier> entry : modifiers.entries()) {
-                ResourceLocation attrId = ForgeRegistries.ATTRIBUTES.getKey(entry.getKey());
-                String attrName = attrId != null ? attrId.toString() : entry.getKey().getDescriptionId();
-                AttributeModifier mod = entry.getValue();
-
-                // For addition modifiers, just use the value directly.
-                // For multiply_base/multiply_total, prefix with the operation name.
-                if (mod.getOperation() == AttributeModifier.Operation.ADDITION) {
-                    slotJson.addProperty(attrName, mod.getAmount());
-                } else {
-                    JsonObject modJson = new JsonObject();
-                    modJson.addProperty("value", mod.getAmount());
-                    modJson.addProperty("operation", mod.getOperation().name().toLowerCase(Locale.ROOT));
-                    slotJson.add(attrName, modJson);
-                }
+            JsonObject slotJson = allSlots.has(slotName)
+                    ? allSlots.getAsJsonObject(slotName) : new JsonObject();
+            if (modifier.operation() == AttributeModifier.Operation.ADD_VALUE) {
+                slotJson.addProperty(attrName, modifier.amount());
+            } else {
+                JsonObject modifierJson = new JsonObject();
+                modifierJson.addProperty("value", modifier.amount());
+                modifierJson.addProperty("operation", modifier.operation().name().toLowerCase(Locale.ROOT));
+                slotJson.add(attrName, modifierJson);
             }
-
-            if (slotJson.size() > 0) {
-                allSlots.add(slot.getName(), slotJson);
-            }
+            allSlots.add(slotName, slotJson);
         }
-
-        if (allSlots.size() > 0) {
-            json.add("attribute_modifiers", allSlots);
-        }
+        if (!allSlots.isEmpty()) json.add("attribute_modifiers", allSlots);
     }
 
     private void addTierInfo(JsonObject json, Item item) {
@@ -152,7 +146,6 @@ public class ItemDumper extends AbstractRegistryDumper<Item> {
 
         Tier tier = tieredItem.getTier();
         JsonObject tierJson = new JsonObject();
-        tierJson.addProperty("harvest_level", tier.getLevel());
         tierJson.addProperty("durability", tier.getUses());
         tierJson.addProperty("speed", tier.getSpeed());
         tierJson.addProperty("attack_damage_bonus", tier.getAttackDamageBonus());
@@ -188,8 +181,8 @@ public class ItemDumper extends AbstractRegistryDumper<Item> {
         armorJson.addProperty("slot", armorItem.getEquipmentSlot().getName());
         armorJson.addProperty("defense", armorItem.getDefense());
         armorJson.addProperty("toughness", armorItem.getToughness());
-        armorJson.addProperty("knockback_resistance", armorItem.getMaterial().getKnockbackResistance());
-        armorJson.addProperty("material", armorItem.getMaterial().getName());
+        armorJson.addProperty("knockback_resistance", armorItem.getMaterial().value().knockbackResistance());
+        armorJson.addProperty("material", armorItem.getMaterial().unwrapKey().map(key -> key.location().toString()).orElse("unknown"));
 
         json.add("armor", armorJson);
     }

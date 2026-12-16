@@ -4,7 +4,6 @@ import com.packmaster.PackMaster;
 import com.packmaster.common.analysis.GameDataIndex;
 import com.packmaster.common.audit.*;
 import com.packmaster.common.config.PackMasterConfig;
-import com.packmaster.common.http.PackMasterHttpServer;
 import com.packmaster.common.dump.DumpRequest;
 import com.packmaster.common.dump.DumpRunner;
 import com.packmaster.common.lag.LagSessionManager;
@@ -12,10 +11,10 @@ import com.packmaster.forge.AuditorRegistration;
 import com.packmaster.forge.DumperRegistration;
 import com.packmaster.forge.command.AuditCommands;
 import net.minecraft.server.MinecraftServer;
-import net.minecraftforge.event.server.ServerStartedEvent;
-import net.minecraftforge.event.server.ServerStartingEvent;
-import net.minecraftforge.event.server.ServerStoppingEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.server.ServerStartingEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.bus.api.SubscribeEvent;
 
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
@@ -51,9 +50,6 @@ public class ServerLifecycleHandler {
         }
         LagSessionManager.initialize(PackMasterConfig.LAG_RING_BUFFER_SIZE_TICKS.get());
 
-        // Start HTTP API if enabled
-        PackMasterHttpServer.start(event.getServer(), 9847);
-
         MinecraftServer server = event.getServer();
 
         CompletableFuture<Void> dumpFuture;
@@ -65,7 +61,7 @@ public class ServerLifecycleHandler {
                     DumpRequest request = DumpRequest.builder()
                             .dumpAll(true)
                             .build();
-                    Path gameDir = server.getServerDirectory().toPath();
+                    Path gameDir = server.getServerDirectory();
                     DumpRunner.DumpRunResult result = DumpRunner.execute(request, server, gameDir);
                     PackMaster.LOGGER.info("Auto-dump complete: {} entries, {} files in {}ms",
                             result.getTotalEntries(), result.getTotalFiles(), result.getTotalDurationMs());
@@ -86,7 +82,7 @@ public class ServerLifecycleHandler {
                     if (auditors.isEmpty()) return;
                     String version = AuditCommands.getModVersion();
                     AuditEngine engine = new AuditEngine(version, auditors);
-                    Path gameDir = server.getServerDirectory().toPath();
+                    Path gameDir = server.getServerDirectory();
                     AuditResult result = engine.runAll(gameDir);
                     Path outputRoot = gameDir.resolve(PackMasterConfig.OUTPUT_ROOT.get());
                     AuditReport.write(result, outputRoot);
@@ -101,7 +97,6 @@ public class ServerLifecycleHandler {
 
     @SubscribeEvent
     public void onServerStopping(ServerStoppingEvent event) {
-        PackMasterHttpServer.stop();
         LagSessionManager.shutdown();
         GameDataIndex.invalidate();
     }

@@ -5,7 +5,7 @@ import com.packmaster.common.categorize.Categorizer;
 import com.packmaster.forge.dumper.AbstractRegistryDumper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.packmaster.neoforge.compat.ForgeRegistries;
 
 import java.util.*;
 

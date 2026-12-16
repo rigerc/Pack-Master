@@ -3,7 +3,7 @@ package com.packmaster.common.analysis.queries;
 import com.packmaster.common.analysis.GameDataIndex;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.packmaster.neoforge.compat.ForgeRegistries;
 
 import java.util.*;
 

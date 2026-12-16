@@ -1,12 +1,30 @@
 # Pack Master Development Plan
 
-Current version: 1.0.0
-88 Java source files, 11,033 lines of code
-Minecraft 1.20.1 / Forge 47.3.0 / Java 17
+Current version: 1.0.1 (migration branch)
+Minecraft 1.21.1 / NeoForge 21.1.x / Java 21
+JEI 19.76.1.484 is an optional client integration
 
 ---
 
-## Current State
+## Current Migration State
+
+The active branch is migrating Pack Master from Forge 1.20.1 to NeoForge 1.21.1 / Java 21. The NeoForge Gradle build, tests, and dedicated-server startup smoke test pass in CI.
+
+Implemented in this branch:
+- Loader-neutral recipe graph and progression tier model with deterministic indexes and bounded queries.
+- Runtime recipe snapshot adapter, recipe_graph dataset, and target-agnostic quest_authoring export.
+- Optional client-only JEI progression category.
+- Removal of Pack Master's standalone HTTP server and HTTP-only configuration.
+
+Still blocked or outstanding:
+- MC-MCP source vendoring and MCP tool/menu integration are gated on verifiable upstream license text. The current upstream tree has no LICENSE file.
+- Combined MC-MCP main menu, Pack Master read-only pm_* tools/resources/prompts, and JEI interactive UI acceptance tests remain outstanding.
+
+The sections below retain the original Forge-era roadmap as historical planning context; use IMPLEMENTATION_STATUS.md as the current implementation record.
+
+---
+
+## Historical Current State (Forge 1.20.1)
 
 Pack Master v1.0.0 ships with:
 - 26 dataset dumpers covering the full Minecraft registry surface
@@ -14,7 +32,6 @@ Pack Master v1.0.0 ships with:
 - Analysis queries (recipe lookup, orphan detection, mod stats, conflicts, tag membership)
 - Cross-dataset search (literal, glob, regex)
 - Export system (CSV, TSV, Markdown, KubeJS/CraftTweaker script generation)
-- HTTP REST API (4 endpoints, localhost-only, token auth)
 - Lag diagnostics (tick profiling, chunk scanning, spike monitoring)
 - Pack audit engine with 6 auditors (skill gates, treasure bags, armor sets, item tags, tooltip sync, legacy content)
 - Full command tree under `/pm` with tab-completion
@@ -340,48 +357,35 @@ Auto-run audits on a configurable schedule (e.g., every N minutes of server upti
 
 ---
 
-## v2.0 — API & Integration
+## v2.0 — MCP Integration
 
-### Extended HTTP API
+Pack Master does not run its own HTTP server or expose REST endpoints. External access is planned to use only the vendored MC-MCP transport.
 
-New endpoints for programmatic access to audit and analysis data:
+### MC-MCP integration
 
-```
-GET /api/v1/audit/latest           # Latest audit report as JSON
-GET /api/v1/audit/findings?severity=ERROR  # Filtered findings
-GET /api/v1/analyze/orphans        # Orphan items as JSON
-GET /api/v1/analyze/mod-stats      # Mod statistics as JSON
-GET /api/v1/progression/validate   # Progression validation results
-POST /api/v1/dump                  # Trigger a dump run
-```
+- Vendor the MC-MCP NeoForge 1.21.1 source with upstream attribution and a pinned upstream revision.
+- Preserve its existing client and dedicated-server MCP behavior and configured action tools.
+- Register Pack Master dataset, search, recipe, graph, progression, and export-preview tools through MC-MCP.
+- Keep Pack Master quest-authoring tools read-only.
+- Do not introduce a second HTTP listener, REST API, or Pack Master-specific network port.
 
-**Files:** `PackMasterHttpServer.java`
+### JEI integration
 
-### Webhook notifications
+- Add the matching JEI API as an optional client-side integration.
+- Implement the JEI plugin using `IModPlugin` and `@JeiPlugin`.
+- Expose Pack Master recipe provenance, production chains, and progression tiers in JEI.
+- Keep JEI optional and out of dedicated-server class loading.
 
-Send audit results to external services (Discord webhook, HTTP endpoint) when errors are detected.
+### Recipe graph and progression tiers
 
-```
-[notifications]
-  webhook_url = ""                 # Discord or generic webhook URL
-  notify_on_errors = true          # Send notification when audit finds errors
-  notify_on_dump = false           # Send notification after dump completes
-```
+- Normalize recipes into loader-neutral records.
+- Preserve ingredient groups, alternatives, tags, outputs, stations, unlocks, and provenance.
+- Build bounded upstream/downstream graph queries and cycle diagnostics.
+- Derive explainable tiers from configured foundational sources and recipe dependencies.
+- Let declared pack tiers override inferred tiers.
+- Export graph data, tier evidence, and diagnostics in the quest-authoring preset.
 
-**Files:** new `WebhookNotifier.java`, `PackMasterConfig.java`
-
-### MCP tool server
-
-Expose Pack Master's analysis and audit capabilities as an MCP (Model Context Protocol) tool server, allowing AI assistants to query game data, run audits, and inspect progression directly.
-
-Tools to expose:
-- `search_items` — cross-dataset item search
-- `get_recipe` — recipe lookup by item
-- `run_audit` — trigger audit and return findings
-- `get_mod_stats` — mod content statistics
-- `validate_progression` — progression registry validation
-
-**Files:** new `mcp/` package
+**Files:** new `common/recipe/` domain package, `jei/` client integration, and MC-MCP tool registration package.
 
 ---
 

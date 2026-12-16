@@ -1,0 +1,45 @@
+name: Gradle build
+
+on:
+  push:
+    branches:
+      - main
+      - feat/**
+  pull_request:
+
+concurrency:
+  group: gradle-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Run tests and build
+        run: ./gradlew test build --no-daemon
+      - name: Smoke test dedicated server startup
+        shell: bash
+        run: |
+          mkdir -p run-server
+          printf 'eula=true\n' > run-server/eula.txt
+          set +e
+          timeout 90s ./gradlew runServer --no-daemon
+          status=$?
+          set -e
+          if [ "$status" -ne 124 ]; then
+            echo "Dedicated server exited before the smoke-test timeout (status $status)"
+            exit "$status"
+          fi
+          grep -q "Pack Master initialized for NeoForge 1.21.1" run-server/logs/latest.log
