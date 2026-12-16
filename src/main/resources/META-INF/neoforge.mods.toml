@@ -33,7 +33,6 @@ modId = "mcmcp"
 version = "0.8.1"
 displayName = "MC MCP"
 authors = "watdafawx"
-license = "MIT"
 description = '''
 In-game MCP server for profiling and debugging modpacks. Includes the original MC-MCP client and dedicated-server tools, ghost builder, and optional spark integration.
 '''
