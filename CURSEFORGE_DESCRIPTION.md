@@ -115,8 +115,14 @@ Edit `packmaster.toml` in your config directory:
 
 ---
 
-## External tool integration
-MC-MCP is intended to provide the only MCP transport. Pack Master does not start a standalone HTTP server or REST API. MC-MCP source vendoring remains gated on upstream license text verification.
+## MCP integration (MC-MCP)
+MC-MCP 0.8.1 is bundled in the Pack Master jar and is the only MCP transport. Original MC-MCP profiling, world inspection, chat, ghost builder, and optional actions are retained. Pack Master adds read-only pm_* tools, resources, and prompts for datasets, recipes, progression, and quest authoring.
+
+- Client/singleplayer: http://127.0.0.1:47860/mcp
+- Dedicated server: http://127.0.0.1:47870/mcp (bearer token generated in config/mcmcp-common.toml)
+- Actions remain disabled by default; enable them in [features] actions only when required.
+- Press G or run /ghost gui for the original ghost builder; its Pack Master button opens the added authoring sections.
+- No standalone Pack Master HTTP server or REST API is started.
 
 ## Compatibility
 
