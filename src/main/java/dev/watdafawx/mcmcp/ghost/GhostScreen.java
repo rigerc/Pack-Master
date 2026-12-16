@@ -1,5 +1,7 @@
 package dev.watdafawx.mcmcp.ghost;
 
+import com.packmaster.client.screen.PackMasterHomeScreen;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -53,7 +55,7 @@ public final class GhostScreen extends Screen {
     private static final int PANEL = 280, PAD = 10, TITLE_H = 16, STATUS_H = 14, MARGIN = 6;
 
     private CycleButton<String> modeBtn, styleBtn, positionBtn, kitBtn, layoutBtn;
-    private Button clipBtn, force3dBtn, fitBtn, generateBtn, iterateBtn, stopBtn, undoBtn, exportBtn, clearBtn, showBtn, xrayBtn, freeCamBtn;
+    private Button clipBtn, force3dBtn, fitBtn, generateBtn, iterateBtn, stopBtn, undoBtn, exportBtn, clearBtn, showBtn, xrayBtn, freeCamBtn, packMasterBtn;
     private EditBox promptBox, refBox, xBox, zBox;
     private boolean shown = true;
     private Component status = Component.empty();
@@ -116,7 +118,7 @@ public final class GhostScreen extends Screen {
         styleOptions = GhostGenerate.styles();
         kitOptions = withAuto(GhostGenerate.kits());
         layoutOptions = withAuto(GhostGenerate.layouts());
-        rows = promptMode ? 8 : 9;
+        rows = promptMode ? 9 : 10;
         // Rows shrink a little on small (large GUI scale) screens so the whole panel always fits.
         step = Math.max(14, Math.min(22, (this.height - 2 * MARGIN - TITLE_H - STATUS_H) / rows));
         hgt = Math.max(12, step - 2);
@@ -290,6 +292,12 @@ public final class GhostScreen extends Screen {
         }).bounds(left + half + 4, y, w - half - 4, hgt).build();
         addRenderableWidget(xrayBtn);
         addRenderableWidget(freeCamBtn);
+        y += step;
+
+        packMasterBtn = Button.builder(Component.literal("Pack Master"), b ->
+                Minecraft.getInstance().setScreen(new PackMasterHomeScreen(this, "overview")))
+                .bounds(left, y, w, hgt).build();
+        addRenderableWidget(packMasterBtn);
 
         if (promptBox != null) setInitialFocus(promptBox);
         updateCoords();
