@@ -1,24 +1,33 @@
 # MC-MCP vendoring record
 
-## Upstream snapshot inspected
+## Upstream snapshot
 
 - Repository: https://github.com/watdafawx/mc-mcp
-- Branch: `main`
-- Commit: `e9217e7b778daaec8b48681778291fe28c98cb77`
+- Branch: main
+- Vendored commit: e9217e7b778daaec8b48681778291fe28c98cb77
 - Upstream build target: NeoForge 1.21.1, Java 21
-- Upstream metadata declares `mod_license=MIT` and the mod metadata interpolates that value as its license.
+- Upstream gradle.properties declares mod_license=MIT; the user confirmed the upstream project is MIT-licensed.
+- The upstream snapshot did not include a standalone LICENSE file. The MIT grant text is included in LICENSE-MC-MCP.txt, with attribution and source pin in THIRD_PARTY_NOTICES.md.
 
-## License verification gate
+## Vendored scope
 
-The inspected upstream Git tree contains no root `LICENSE`, `LICENSE.txt`, or equivalent license text. A metadata string declaring “MIT” is not a substitute for the license grant and required notice text. Do not copy or vendor the upstream source into this repository until the upstream author supplies the MIT license text or otherwise confirms the applicable license terms in a verifiable way.
+- Complete Java runtime source under src/main/java/dev/watdafawx/mcmcp/.
+- Required mixin configuration, access transformer, and English localization under src/main/resources/.
+- Python ghost architect implementation, layouts, mod profiles, and knowledge assets under architect/; generated design/export artifacts and test fixtures are not copied.
+- Upstream MC-MCP remains a separate mod ID (mcmcp) in the same jar and source set as Pack Master (packmaster).
 
-Once verified, vendor the complete runtime source and required resources (including mixin configuration and access transformer) rather than a partial hand-picked subset. Preserve the upstream copyright and license notices, record the exact upstream commit, and keep Pack Master integration changes isolated and documented.
+## Local integration changes
+
+- Added PackMasterMcpTools and registered it with both MC-MCP runtime modes.
+- Added read-only Pack Master MCP tools, resources, and prompts using the pm_* namespace and packmaster:// URIs.
+- Extended MCP resource/prompt protocol methods and bounded HTTP request handling.
+- Added Pack Master navigation to the original MC-MCP ghost-builder screen; original MC-MCP functionality remains available.
+- Pack Master no longer starts a standalone HTTP server. MC-MCP is the only network transport.
 
 ## Integration constraints
 
-- MC-MCP remains the only network transport; Pack Master must not add another HTTP listener or REST API.
-- Preserve MC-MCP's existing tool/action groups and its client and dedicated-server runtime modes.
-- Add Pack Master MCP tools/resources/prompts under the `pm_` namespace.
-- Keep quest-authoring tools read-only. Export preview may return structured data but must not write files.
-- Keep JEI optional and client-only; no JEI class may be loaded by dedicated-server code.
-- Retain MC-MCP's default main menu/interface and add Pack Master, Recipe Explorer, Progression, and Quest Authoring sections without replacing its existing controls.
+- Preserve client/singleplayer and dedicated-server modes, original MC-MCP tool/action groups, and default ghost-builder UI.
+- Keep action gating as upstream defaults: actions=false, actionsCommands=false.
+- Dedicated-server access continues to require a bearer token and allowlist match.
+- Quest-authoring tools are read-only; preview does not write files.
+- JEI remains optional and client-only.
