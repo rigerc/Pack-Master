@@ -224,6 +224,9 @@ public class DumpRunner {
                     dumper.getDatasetId(), result.getTotalEntries(),
                     result.getWrittenFiles(), result.getErrors(),
                     System.currentTimeMillis() - ds);
+            for (DumpResult.DumpError error : result.getErrorList()) {
+                PackMaster.LOGGER.error("Dataset '{}' error: {} ({})", dumper.getDatasetId(), error.getMessage(), error.getExceptionType());
+            }
             return result;
         } catch (Exception e) {
             PackMaster.LOGGER.error("Dump failed for dataset '{}'", dumper.getDatasetId(), e);

@@ -55,23 +55,32 @@ public final class RecipeGraphRuntimeAdapter {
         for (Ingredient ingredient : recipe.getIngredients()) {
             List<String> alternatives = new ArrayList<>();
             String tagId = null;
-            if (ingredient.isCustom()) opaque = true;
+            boolean custom = ingredient.isCustom();
+            if (custom) opaque = true;
 
-            for (Ingredient.Value value : ingredient.getValues()) {
-                if (value instanceof Ingredient.TagValue tagValue) {
-                    tagId = tagValue.tag().location().toString();
+            if (!custom) {
+                for (Ingredient.Value value : ingredient.getValues()) {
+                    if (value instanceof Ingredient.TagValue tagValue) {
+                        tagId = tagValue.tag().location().toString();
+                    }
                 }
             }
+
             // Ingredient#getItems resolves tag and custom ingredient alternatives in the active registry context.
-            for (ItemStack stack : ingredient.getItems()) {
-                ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
-                if (itemId != null && !stack.isEmpty()) alternatives.add(itemId.toString());
+            try {
+                for (ItemStack stack : ingredient.getItems()) {
+                    ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
+                    if (itemId != null && !stack.isEmpty()) alternatives.add(itemId.toString());
+                }
+            } catch (RuntimeException e) {
+                // Custom/unsupported ingredients may not expose items.
+                opaque = true;
             }
 
             if (alternatives.isEmpty()) {
                 // A custom ingredient may not expose its full domain. Preserve its opaque status
                 // instead of pretending it has no dependency.
-                if (ingredient.isCustom()) opaque = true;
+                if (custom) opaque = true;
                 else partial = true;
             }
             inputs.add(new RecipeIngredientGroup(alternatives, 1, tagId,
