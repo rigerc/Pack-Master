@@ -25,6 +25,7 @@ import dev.watdafawx.mcmcp.mcp.McpServer;
 import dev.watdafawx.mcmcp.mcp.McpServer.Tool;
 import dev.watdafawx.mcmcp.mcp.NetRules;
 import dev.watdafawx.mcmcp.spark.SparkBridge;
+import com.packmaster.mcp.PackMasterMcpTools;
 
 /** The dedicated server's MCP server: always token-protected and LAN-only. */
 public final class ServerMcp {
@@ -91,6 +92,7 @@ public final class ServerMcp {
                 })));
 
         CommonTools.register(mcp, () -> server, () -> null);
+        PackMasterMcpTools.register(mcp, () -> server);
 
         Map<String, SparkBridge.Runner> sides = new LinkedHashMap<>();
         sides.put("server", (cmd, sink) -> {
