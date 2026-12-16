@@ -1,0 +1,15 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.watdafawx.mcmcp.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "dev.watdafawx.mcmcp.mixin.McMcpMixinPlugin",
+  "mixins": [],
+  "client": [
+    "ChatComponentMixin",
+    "CameraMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
