@@ -3,6 +3,7 @@ package com.packmaster.mcp;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.packmaster.common.config.PackMasterConfig;
+import com.packmaster.forge.dumper.recipe.QuestAuthoringExportDumper;
 import com.packmaster.common.dump.DatasetRegistry;
 import com.packmaster.common.recipe.ProgressionTierAnalyzer;
 import com.packmaster.common.recipe.RecipeDefinition;
@@ -213,83 +214,13 @@ public final class PackMasterMcpTools {
     }
 
     private static Object questPreview(Snapshot s) {
-        Map<String, Object> preview = new HashMap<>();
-        preview.put("schema", questSchema());
-        preview.put("objective_types", objectiveTypes());
-        preview.put("reward_types", rewardTypes());
-        preview.put("recipe_count", s.graph().recipesById().size());
-        preview.put("item_count", s.graph().itemIds().size());
-        preview.put("progression_assignments", s.tiers().assignments().size());
-        preview.put("unclassified_items", s.tiers().unclassifiedItems());
-        preview.put("cycles", s.tiers().cycles());
-        preview.put("quest_instances_exported", 0);
-        preview.put("validation", Map.of("valid", true,
-                "notes", List.of("This is a target-agnostic schema/catalog preview; no quest instances are created.",
-                        "Downstream quest systems must map the objective and reward types to their own runtime semantics.")));
+        JsonObject preview = QuestAuthoringExportDumper.preview(s.graph(), java.time.Instant.now().toString());
+        preview.addProperty("mcp_preview_only", true);
         return preview;
     }
 
     private static Object schemaCatalog() {
-        return Map.of("schema", questSchema(), "objective_types", objectiveTypes(), "reward_types", rewardTypes());
-    }
-
-    private static JsonObject questSchema() {
-        JsonObject schema = new JsonObject();
-        schema.addProperty("$schema", "https://json-schema.org/draft/2020-12/schema");
-        schema.addProperty("title", "Pack Master target-agnostic quest definition");
-        schema.addProperty("type", "object");
-        schema.addProperty("additionalProperties", false);
-        JsonArray required = new JsonArray();
-        required.add("schema_version"); required.add("objectives");
-        schema.add("required", required);
-        JsonObject properties = new JsonObject();
-        JsonObject version = new JsonObject(); version.addProperty("type", "integer"); version.addProperty("const", 1);
-        properties.add("schema_version", version);
-        properties.add("id", stringSchema("Stable quest identifier"));
-        properties.add("title", stringSchema("Human-readable quest title"));
-        properties.add("description", stringSchema("Quest description"));
-        properties.add("objectives", arraySchema(objectSchema("type", "target")));
-        properties.add("rewards", arraySchema(objectSchema("type", "target")));
-        schema.add("properties", properties);
-        return schema;
-    }
-
-    private static JsonObject objectSchema(String... requiredProperties) {
-        JsonObject schema = new JsonObject(); schema.addProperty("type", "object");
-        schema.addProperty("additionalProperties", true);
-        JsonArray required = new JsonArray(); for (String p : requiredProperties) required.add(p);
-        schema.add("required", required);
-        JsonObject properties = new JsonObject();
-        for (String p : requiredProperties) properties.add(p, stringSchema(p + " identifier"));
-        schema.add("properties", properties);
-        return schema;
-    }
-
-    private static JsonObject stringSchema(String description) {
-        JsonObject schema = new JsonObject(); schema.addProperty("type", "string"); schema.addProperty("description", description);
-        return schema;
-    }
-
-    private static JsonObject arraySchema(JsonObject item) {
-        JsonObject schema = new JsonObject(); schema.addProperty("type", "array"); schema.add("items", item);
-        return schema;
-    }
-
-    private static Object objectiveTypes() {
-        return List.of(type("acquire", "Obtain a target", "item"), type("produce", "Craft or produce a target", "item"),
-                type("consume", "Consume or submit a target", "item"), type("visit", "Visit a location or dimension", "location"),
-                type("defeat", "Defeat an entity", "entity"), type("complete", "Complete an advancement or external objective", "custom"),
-                type("custom", "Downstream-defined objective", "custom"));
-    }
-
-    private static Object rewardTypes() {
-        return List.of(type("item", "Grant an item stack", "item"), type("experience", "Grant experience", "number"),
-                type("command", "Command reward for a trusted downstream executor", "command"),
-                type("unlock_recipe", "Unlock a recipe", "recipe"), type("custom", "Downstream-defined reward", "custom"));
-    }
-
-    private static Map<String, Object> type(String id, String description, String targetKind) {
-        return Map.of("id", id, "description", description, "target_kind", targetKind, "target_agnostic", true);
+        return QuestAuthoringExportDumper.schemaPreview();
     }
 
     private static String required(JsonObject args, String key) {
