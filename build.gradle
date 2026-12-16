@@ -34,6 +34,9 @@ neoForge {
         "${mod_id}" {
             sourceSet sourceSets.main
         }
+        "mcmcp" {
+            sourceSet sourceSets.main
+        }
     }
 }
 
