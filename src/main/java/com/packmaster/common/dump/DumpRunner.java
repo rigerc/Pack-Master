@@ -158,10 +158,12 @@ public class DumpRunner {
                     Path datasetDir = datasetsDir.resolve(dumper.getDatasetId());
                     futures.add(executor.submit(() -> runDumper(dumper, datasetDir, request, server, pretty, dryRun, runTimestamp, job)));
                 }
+                // No time limit per dataset: a large pack legitimately takes longer than
+                // any fixed limit, and /pm dump cancel stops a run that goes wrong.
                 for (int i = 0; i < futures.size(); i++) {
                     String datasetId = parallelDumpers.get(i).getDatasetId();
                     try {
-                        addResult(results, notRunDatasets, datasetId, futures.get(i).get(5, TimeUnit.MINUTES));
+                        addResult(results, notRunDatasets, datasetId, futures.get(i).get());
                     } catch (Exception e) {
                         PackMaster.LOGGER.error("Dump task failed for dataset '{}'", datasetId, e);
                         results.add(new DumpResult(datasetId, 0, 0, 1, 0,
@@ -172,16 +174,10 @@ public class DumpRunner {
                     }
                 }
             } finally {
+                // Never shutdownNow(): interrupting a dumper mid-write closes its file
+                // channel, and every write after that fails. Every task has finished
+                // by now anyway, because each future was waited on above.
                 executor.shutdown();
-                try {
-                    if (!executor.awaitTermination(30, TimeUnit.SECONDS)) {
-                        executor.shutdownNow();
-                        PackMaster.LOGGER.warn("Dump executor did not terminate gracefully, forced shutdown");
-                    }
-                } catch (InterruptedException e) {
-                    executor.shutdownNow();
-                    Thread.currentThread().interrupt();
-                }
             }
         } else {
             for (DatasetDumper dumper : parallelDumpers) {
@@ -405,7 +401,18 @@ public class DumpRunner {
             return work.get();
         }
         try {
-            return server.submit(work::get).get(5, TimeUnit.MINUTES);
+            // Wait without a fixed limit, but give up when the run is cancelled or the
+            // server stops: a stopping server never runs queued tasks.
+            CompletableFuture<DumpResult> future = server.submit(work::get);
+            while (true) {
+                try {
+                    return future.get(1, TimeUnit.SECONDS);
+                } catch (TimeoutException waiting) {
+                    if (!server.isRunning()) {
+                        throw new IllegalStateException("server stopped before the dataset ran");
+                    }
+                }
+            }
         } catch (Exception e) {
             PackMaster.LOGGER.error("Main-thread dump task failed", e);
             return new DumpResult(DISPATCH_FAILED, 0, 0, 1, 0, datasetDir,
