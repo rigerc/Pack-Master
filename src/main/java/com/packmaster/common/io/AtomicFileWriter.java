@@ -1,6 +1,7 @@
 package com.packmaster.common.io;
 
 import com.packmaster.PackMaster;
+import com.packmaster.common.progress.ProgressJob;
 
 import java.io.IOException;
 import java.nio.channels.FileChannel;
@@ -122,8 +123,21 @@ public final class AtomicFileWriter {
          * @return the files that failed, mapped to their error; empty when all succeeded
          */
         public Map<Path, IOException> flush() {
+            return flush(null);
+        }
+
+        /**
+         * Like {@link #flush()}, reporting each file to {@code step}. When the step's
+         * job is cancelled, stops and drops the files not yet written.
+         */
+        public Map<Path, IOException> flush(ProgressJob.Step step) {
+            if (step != null) step.setTotal(files.size());
             Map<Path, IOException> failures = new LinkedHashMap<>();
             for (Map.Entry<Path, byte[]> e : files.entrySet()) {
+                if (step != null) {
+                    if (step.isCancelRequested()) break;
+                    step.advance();
+                }
                 try {
                     writeNow(e.getKey(), e.getValue());
                 } catch (IOException ex) {

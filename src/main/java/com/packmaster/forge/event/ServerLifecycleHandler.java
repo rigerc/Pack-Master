@@ -7,9 +7,12 @@ import com.packmaster.common.config.PackMasterConfig;
 import com.packmaster.common.dump.DumpRequest;
 import com.packmaster.common.dump.DumpRunner;
 import com.packmaster.common.lag.LagSessionManager;
+import com.packmaster.common.progress.ProgressJob;
+import com.packmaster.common.progress.ProgressRegistry;
 import com.packmaster.forge.AuditorRegistration;
 import com.packmaster.forge.DumperRegistration;
 import com.packmaster.forge.command.AuditCommands;
+import com.packmaster.forge.progress.ProgressDisplays;
 import net.minecraft.server.MinecraftServer;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
@@ -52,44 +55,71 @@ public class ServerLifecycleHandler {
 
         MinecraftServer server = event.getServer();
 
-        CompletableFuture<Void> dumpFuture;
+        CompletableFuture<Void> dumpFuture = CompletableFuture.completedFuture(null);
         if (PackMasterConfig.DUMP_ON_WORLD_LOAD.get()) {
-            PackMaster.LOGGER.info("dump_on_world_load is enabled, starting automatic dump...");
+            var started = ProgressRegistry.GLOBAL.tryStart(ProgressJob.Kind.DUMP, "world-load dump", "world load");
+            if (started.isEmpty()) {
+                PackMaster.LOGGER.warn("dump_on_world_load: a dump is already running, skipping the automatic dump");
+            } else {
+                PackMaster.LOGGER.info("dump_on_world_load is enabled, starting automatic dump (/pm dump cancel to stop)...");
+                ProgressJob job = started.get();
+                // Shown to online operators (and the singleplayer host) and logged.
+                ProgressDisplays.attachAutomatic(job);
 
-            dumpFuture = CompletableFuture.runAsync(() -> {
-                try {
-                    DumpRequest request = DumpRequest.builder()
-                            .dumpAll(true)
-                            .build();
-                    Path gameDir = server.getServerDirectory();
-                    DumpRunner.DumpRunResult result = DumpRunner.execute(request, server, gameDir);
-                    PackMaster.LOGGER.info("Auto-dump complete: {} entries, {} files in {}ms",
-                            result.getTotalEntries(), result.getTotalFiles(), result.getTotalDurationMs());
-                } catch (Exception e) {
-                    PackMaster.LOGGER.error("Auto-dump failed", e);
-                }
-            });
-        } else {
-            dumpFuture = CompletableFuture.completedFuture(null);
+                dumpFuture = CompletableFuture.runAsync(() -> {
+                    try {
+                        DumpRequest request = DumpRequest.builder()
+                                .dumpAll(true)
+                                .build();
+                        Path gameDir = server.getServerDirectory();
+                        DumpRunner.DumpRunResult result = DumpRunner.execute(request, server, gameDir, job);
+                        job.complete();
+                        PackMaster.LOGGER.info("Auto-dump {}: {} entries, {} files in {}ms",
+                                result.isCancelled() ? "cancelled" : "complete",
+                                result.getTotalEntries(), result.getTotalFiles(), result.getTotalDurationMs());
+                    } catch (Exception e) {
+                        PackMaster.LOGGER.error("Auto-dump failed", e);
+                        job.fail(e.getMessage());
+                    } finally {
+                        if (job.isRunning()) job.fail("ended unexpectedly");
+                    }
+                });
+            }
         }
 
         if (PackMasterConfig.AUDIT_ON_WORLD_LOAD.get()) {
             PackMaster.LOGGER.info("audit_on_world_load is enabled, scheduling automatic audit...");
 
             dumpFuture.thenRunAsync(() -> {
+                java.util.List<Auditor> auditors = AuditCommands.resolveAuditors(java.util.List.of());
+                if (auditors.isEmpty()) return;
+                var started = ProgressRegistry.GLOBAL.tryStart(ProgressJob.Kind.AUDIT, "world-load audit", "world load");
+                if (started.isEmpty()) {
+                    PackMaster.LOGGER.warn("audit_on_world_load: an audit is already running, skipping the automatic audit");
+                    return;
+                }
+                ProgressJob job = started.get();
+                ProgressDisplays.attachAutomatic(job);
                 try {
-                    java.util.List<Auditor> auditors = AuditCommands.resolveAuditors(java.util.List.of());
-                    if (auditors.isEmpty()) return;
                     String version = AuditCommands.getModVersion();
                     AuditEngine engine = new AuditEngine(version, auditors);
+                    job.plan(engine.stepCount());
                     Path gameDir = server.getServerDirectory();
-                    AuditResult result = engine.runAll(gameDir);
-                    Path outputRoot = gameDir.resolve(PackMasterConfig.OUTPUT_ROOT.get());
-                    AuditReport.write(result, outputRoot);
-                    PackMaster.LOGGER.info("Auto-audit complete: {} errors, {} warnings, {} info",
-                        result.totalErrors(), result.totalWarnings(), result.totalInfos());
+                    AuditResult result = engine.runAll(gameDir, job);
+                    if (job.isCancelRequested()) {
+                        PackMaster.LOGGER.info("Auto-audit cancelled; no report written");
+                    } else {
+                        Path outputRoot = gameDir.resolve(PackMasterConfig.OUTPUT_ROOT.get());
+                        AuditReport.write(result, outputRoot);
+                        PackMaster.LOGGER.info("Auto-audit complete: {} errors, {} warnings, {} info",
+                            result.totalErrors(), result.totalWarnings(), result.totalInfos());
+                    }
+                    job.complete();
                 } catch (Exception e) {
                     PackMaster.LOGGER.error("Auto-audit failed", e);
+                    job.fail(e.getMessage());
+                } finally {
+                    if (job.isRunning()) job.fail("ended unexpectedly");
                 }
             });
         }
@@ -97,6 +127,9 @@ public class ServerLifecycleHandler {
 
     @SubscribeEvent
     public void onServerStopping(ServerStoppingEvent event) {
+        // A dump still running would wait on server-thread tasks that will never run.
+        ProgressRegistry.GLOBAL.cancelAll("server stopping");
+        ProgressDisplays.clear();
         LagSessionManager.shutdown();
         GameDataIndex.invalidate();
     }

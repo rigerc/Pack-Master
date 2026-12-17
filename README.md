@@ -9,6 +9,9 @@ Pack Master extracts every item, block, entity, recipe, loot table, advancement,
 ### Data Dumping (29 Datasets)
 Dump any or all game data to structured JSON with a single command. Output is deterministic (sorted keys), atomic (crash-safe writes with `fsync` before rename), and organized by mod namespace, category, type, and more. Dumpers that touch non-thread-safe server state (recipes, loot tables, advancements, tags, biomes, worldgen) run on the server main thread; the rest run in a parallel pool.
 
+### Progress and cancel
+While a dump or audit runs, the player who started it sees a boss bar with the percentage and the dataset being written (only that player sees it; the action bar or chat lines at every 10% are configurable). Automatic world-load dumps and audits show the same display to every online operator and the singleplayer host, including players who join while the run is going, send them a chat line when the run ends, and log their progress. The console and RCON get a chat line at every 10%. `/pm status` shows what is running, its progress and an estimate of the time left. `/pm dump cancel` and `/pm audit cancel` stop a run at the next safe point. A cancelled dump keeps the files written so far and marks its run folder with `"cancelled": true` and `datasets_not_run` in `manifest.json`; it writes no `checksums.json` or audit report. Only one dump and one audit run at a time.
+
 ### Comparison & Diff
 Compare two dump runs to see what changed when you update a mod. Field-level diffs show exactly which properties changed on each item/block/entity.
 
@@ -78,6 +81,8 @@ All commands require operator permission level 2. `/pm` is a shorthand alias for
 | `/pm dump <dataset> --filter namespace=minecraft` | Dump with filters |
 | `/pm dump <dataset> --id minecraft:diamond_sword` | Dump a single entry |
 | `/pm dump <dataset> --output path/to/dir` | Custom output directory |
+| `/pm dump cancel` | Stop the running dump; files written so far stay, marked cancelled |
+| `/pm status` | Show the running dump or audit (progress, time left) and the last finished ones |
 | `/pm list datasets` | List all available datasets |
 | `/pm describe <dataset>` | Show dataset description and filters |
 
@@ -131,6 +136,7 @@ All commands require operator permission level 2. `/pm` is a shorthand alias for
 | `/pm audit run` | Run all enabled auditors |
 | `/pm audit run <id> [<id> ...]` | Run specific auditors |
 | `/pm audit run --dry-run` | Run auditors but skip writing the report |
+| `/pm audit cancel` | Stop the running audit; no report is written |
 | `/pm audit list` | Show auditor registry with enabled/disabled status |
 | `/pm audit diff` | Compare the last two audit reports |
 | `/pm audit diff <runA> <runB>` | Compare two specific audit runs |
@@ -247,6 +253,12 @@ All settings are in `packmaster.toml` (generated in your config directory on fir
 | `include_checksums` | `true` | Generate checksums.json for diffing |
 | `max_parallelism` | CPU/2 | Max threads for parallel dumps (1-64). Dumpers marked main-thread-only always run sequentially on the server thread regardless of this setting |
 | `dump_on_world_load` | `false` | Auto-dump when world loads |
+
+### Progress
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `progress_display` | `BOSSBAR` | How the player who started a dump or audit sees its progress: `BOSSBAR` (only that player), `ACTIONBAR`, `CHAT` (every 10%) or `NONE`. Automatic world-load runs use it for every online operator. Console and RCON always get chat lines at every 10% |
+| `progress_update_interval_ms` | `250` | How often the boss bar or action bar refreshes (50-5000) |
 
 ### Audit
 | Setting | Default | Description |

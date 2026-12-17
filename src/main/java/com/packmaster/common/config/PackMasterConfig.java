@@ -1,5 +1,6 @@
 package com.packmaster.common.config;
 
+import com.packmaster.common.progress.ProgressDisplayMode;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 import java.util.List;
@@ -13,6 +14,10 @@ public class PackMasterConfig {
     public static final ModConfigSpec.BooleanValue INCLUDE_CHECKSUMS;
     public static final ModConfigSpec.IntValue MAX_PARALLELISM;
     public static final ModConfigSpec.BooleanValue DUMP_ON_WORLD_LOAD;
+
+    // Progress display
+    public static final ModConfigSpec.EnumValue<ProgressDisplayMode> PROGRESS_DISPLAY;
+    public static final ModConfigSpec.IntValue PROGRESS_UPDATE_INTERVAL_MS;
 
     // Lag diagnostics
     public static final ModConfigSpec.BooleanValue DEV_MODE;
@@ -70,6 +75,21 @@ public class PackMasterConfig {
         DUMP_ON_WORLD_LOAD = builder
                 .comment("Automatically dump all data when a world loads")
                 .define("dump_on_world_load", false);
+
+        builder.pop();
+
+        builder.comment("Progress shown while a dump or audit runs").push("progress");
+
+        PROGRESS_DISPLAY = builder
+                .comment("How the player who started a dump or audit sees its progress: "
+                        + "BOSSBAR (only that player sees it), ACTIONBAR, CHAT (every 10%) or NONE. "
+                        + "Automatic world-load runs show it to every online operator and the singleplayer host. "
+                        + "Console and RCON get chat lines at every 10%, and world-load runs are also logged.")
+                .defineEnum("progress_display", ProgressDisplayMode.BOSSBAR);
+
+        PROGRESS_UPDATE_INTERVAL_MS = builder
+                .comment("How often the boss bar or action bar refreshes, in milliseconds")
+                .defineInRange("progress_update_interval_ms", 250, 50, 5000);
 
         builder.pop();
 

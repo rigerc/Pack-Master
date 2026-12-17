@@ -11,6 +11,10 @@
 - Added a read-only recipe graph query facade for producers, consumers, bounded dependency chains, alternatives, cycles, and progression lookups.
 - Added optional client-only JEI integration and a progression recipe category.
 - Migrated data-driven enchantments, painting variants, advancements, loot tables, item components, and other affected Minecraft 1.21.1 APIs.
+- Added progress reporting for dumps and audits: a boss bar for the player who started the run (configurable as action bar, chat or none under `[progress]`), chat lines at every 10% for console and RCON. Automatic world-load dumps and audits show the same display to online operators and the singleplayer host (including late joiners), send them a chat line when they end, and log their progress. Registry datasets report per entry and main-thread datasets per file written.
+- Added `/pm status`, `/pm dump cancel` and `/pm audit cancel`. A cancelled dump keeps its partial output and marks `manifest.json` with `"cancelled": true` and `datasets_not_run`, skipping checksums and the audit report. Running jobs are cancelled when the server stops.
+- Only one dump (and one audit) can run at a time; a second `/pm dump` is refused while one runs.
+- `pm_status` now reports `active_jobs` and `last_jobs` with each run's progress.
 - Added JUnit 5 tests for graph indexing, bounded traversal, cycle detection, tier derivation, declared overrides, and unknown acquisition paths.
 
 ## v1.0.1 - Hardening Release

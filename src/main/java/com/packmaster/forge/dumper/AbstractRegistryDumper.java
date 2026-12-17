@@ -7,6 +7,8 @@ import com.packmaster.PackMaster;
 import com.packmaster.common.categorize.Categorizer;
 import com.packmaster.common.dump.*;
 import com.packmaster.common.io.AtomicFileWriter;
+import com.packmaster.common.progress.ProgressContext;
+import com.packmaster.common.progress.ProgressJob;
 import com.packmaster.common.util.PathSanitizer;
 import com.packmaster.common.util.StableJson;
 import net.minecraft.resources.ResourceLocation;
@@ -73,7 +75,15 @@ public abstract class AbstractRegistryDumper<T> implements DatasetDumper {
                 .sorted(Comparator.comparing(e -> e.getKey().toString()))
                 .collect(Collectors.toList());
 
+        // Per-entry progress and cancel checks, when DumpRunner is reporting progress.
+        ProgressJob.Step step = ProgressContext.current();
+        if (step != null) step.setTotal(sorted.size());
+
         for (Map.Entry<ResourceLocation, T> entry : sorted) {
+            if (step != null) {
+                step.checkCancelled();
+                step.advance();
+            }
             ResourceLocation id = entry.getKey();
             T value = entry.getValue();
 

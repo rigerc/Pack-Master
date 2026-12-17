@@ -8,6 +8,7 @@ import com.mojang.brigadier.suggestion.Suggestions;
 import com.packmaster.PackMaster;
 import com.packmaster.common.audit.*;
 import com.packmaster.common.config.PackMasterConfig;
+import com.packmaster.common.progress.ProgressJob;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -21,6 +22,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 public class AuditCommands {
@@ -35,6 +37,8 @@ public class AuditCommands {
                     .suggests(AuditCommands::suggestAuditors)
                     .executes(ctx -> runAudit(ctx,
                         parseAuditorIds(StringArgumentType.getString(ctx, "auditor_ids")), false))))
+            .then(Commands.literal("cancel")
+                .executes(ctx -> JobCommands.cancel(ctx, ProgressJob.Kind.AUDIT)))
             .then(Commands.literal("list")
                 .executes(AuditCommands::listAuditors))
             .then(Commands.literal("diff")
@@ -50,24 +54,36 @@ public class AuditCommands {
         CommandSourceStack source = ctx.getSource();
         MinecraftServer server = source.getServer();
 
+        List<Auditor> auditors = resolveAuditors(requestedIds);
+        if (auditors.isEmpty()) {
+            source.sendFailure(Component.literal("[Pack Master] No valid auditors to run."));
+            return 0;
+        }
+
+        Optional<ProgressJob> started = JobCommands.start(source, ProgressJob.Kind.AUDIT,
+            "audit" + (dryRun ? " (dry run)" : ""));
+        if (started.isEmpty()) return 0;
+        ProgressJob job = started.get();
+
         source.sendSuccess(() -> Component.literal("[Pack Master] Starting pack audit"
-                + (dryRun ? " (dry run — report not written)" : "") + "...")
+                + (dryRun ? " (dry run — report not written)" : "") + "... (/pm audit cancel to stop)")
             .withStyle(ChatFormatting.GREEN), true);
 
         CompletableFuture.runAsync(() -> {
             try {
-                List<Auditor> auditors = resolveAuditors(requestedIds);
-
-                if (auditors.isEmpty()) {
-                    server.execute(() -> source.sendFailure(
-                        Component.literal("[Pack Master] No valid auditors to run.")));
-                    return;
-                }
-
                 String version = getModVersion();
                 AuditEngine engine = new AuditEngine(version, auditors);
+                job.plan(engine.stepCount());
                 Path gameDir = FMLPaths.GAMEDIR.get();
-                AuditResult result = engine.runAll(gameDir);
+                AuditResult result = engine.runAll(gameDir, job);
+
+                if (job.isCancelRequested()) {
+                    job.complete();
+                    server.execute(() -> source.sendSuccess(() -> Component.literal(
+                        "[Pack Master] Audit cancelled; no report written.")
+                        .withStyle(ChatFormatting.YELLOW), true));
+                    return;
+                }
 
                 AuditReport.WriteResult writeResult = null;
                 if (!dryRun) {
@@ -75,6 +91,7 @@ public class AuditCommands {
                     writeResult = AuditReport.write(result, outputRoot);
                 }
                 final AuditReport.WriteResult finalWrite = writeResult;
+                job.complete();
 
                 server.execute(() -> {
                     source.sendSuccess(() -> Component.literal(
@@ -90,8 +107,11 @@ public class AuditCommands {
                 });
             } catch (Exception e) {
                 PackMaster.LOGGER.error("Audit failed", e);
+                job.fail(e.getMessage());
                 server.execute(() -> source.sendFailure(
                     Component.literal("[Pack Master] Audit failed: " + e.getMessage())));
+            } finally {
+                JobCommands.ensureEnded(job);
             }
         });
 
