@@ -37,7 +37,12 @@ logs/
 .env
 .env.local
 
-# Claude / workspace state (project skills are shared)
-.claude/*
-!.claude/skills/
+# Claude / workspace state
+.claude/
 **/__pycache__/
+
+# agnostic-ai local state (specs under .agnostic-ai/ are committed)
+/.agnostic-ai/.command-lock
+/.agnostic-ai/.sync-state
+/.agnostic-ai/local/
+/.agnostic-ai/packs/
