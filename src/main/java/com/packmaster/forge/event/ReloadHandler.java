@@ -2,9 +2,9 @@ package com.packmaster.forge.event;
 
 import com.packmaster.PackMaster;
 import com.packmaster.common.analysis.GameDataIndex;
-import net.minecraftforge.event.OnDatapackSyncEvent;
-import net.minecraftforge.event.TagsUpdatedEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
+import net.neoforged.neoforge.event.TagsUpdatedEvent;
+import net.neoforged.bus.api.SubscribeEvent;
 
 /**
  * Invalidates cached game-data indexes whenever the server reloads datapacks,

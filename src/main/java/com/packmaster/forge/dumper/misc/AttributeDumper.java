@@ -6,7 +6,7 @@ import com.packmaster.forge.dumper.AbstractRegistryDumper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.RangedAttribute;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.packmaster.neoforge.compat.ForgeRegistries;
 
 import java.util.*;
 

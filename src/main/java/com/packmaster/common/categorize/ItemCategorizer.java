@@ -1,11 +1,9 @@
 package com.packmaster.common.categorize;
 
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.*;
-import net.minecraftforge.common.Tags;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.packmaster.neoforge.compat.ForgeRegistries;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -79,7 +77,7 @@ public class ItemCategorizer implements Categorizer<Item> {
         }
 
         // Food
-        if (item.isEdible()) {
+        if (item.getDefaultInstance().getFoodProperties(null) != null) {
             return FOOD;
         }
 
@@ -110,7 +108,7 @@ public class ItemCategorizer implements Categorizer<Item> {
         }
 
         // Music discs
-        if (item instanceof RecordItem) {
+        if (item.getDefaultInstance().has(net.minecraft.core.component.DataComponents.JUKEBOX_PLAYABLE)) {
             return MUSIC_DISC;
         }
 
@@ -135,9 +133,9 @@ public class ItemCategorizer implements Categorizer<Item> {
         ResourceLocation itemId = ForgeRegistries.ITEMS.getKey(item);
         if (itemId != null) {
             ItemStack stack = new ItemStack(item);
-            if (isTagged(stack, Tags.Items.INGOTS) || isTagged(stack, Tags.Items.GEMS)
-                    || isTagged(stack, Tags.Items.DUSTS) || isTagged(stack, Tags.Items.NUGGETS)
-                    || isTagged(stack, Tags.Items.RAW_MATERIALS)) {
+            if (isResourceTag(stack, "ingots") || isResourceTag(stack, "gems")
+                    || isResourceTag(stack, "dusts") || isResourceTag(stack, "nuggets")
+                    || isResourceTag(stack, "raw_materials")) {
                 return RESOURCE;
             }
         }
@@ -155,6 +153,12 @@ public class ItemCategorizer implements Categorizer<Item> {
         }
 
         return UNCATEGORIZED;
+    }
+
+    private boolean isResourceTag(ItemStack stack, String path) {
+        var registry = net.minecraft.core.registries.Registries.ITEM;
+        return isTagged(stack, TagKey.create(registry, ResourceLocation.fromNamespaceAndPath("c", path)))
+                || isTagged(stack, TagKey.create(registry, ResourceLocation.fromNamespaceAndPath("forge", path)));
     }
 
     private boolean isTagged(ItemStack stack, TagKey<Item> tag) {

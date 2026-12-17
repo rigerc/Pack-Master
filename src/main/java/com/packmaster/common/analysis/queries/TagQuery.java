@@ -2,9 +2,9 @@ package com.packmaster.common.analysis.queries;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
-import net.minecraftforge.registries.ForgeRegistries;
-import net.minecraftforge.registries.IForgeRegistry;
-import net.minecraftforge.registries.tags.ITagManager;
+import com.packmaster.neoforge.compat.ForgeRegistries;
+import com.packmaster.neoforge.compat.IForgeRegistry;
+import com.packmaster.neoforge.compat.ITagManager;
 
 import java.util.*;
 

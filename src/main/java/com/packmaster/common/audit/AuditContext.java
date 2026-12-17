@@ -1,7 +1,7 @@
 package com.packmaster.common.audit;
 
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.packmaster.neoforge.compat.ForgeRegistries;
 
 import java.nio.file.Path;
 import java.util.Set;

@@ -1,46 +1,47 @@
 package com.packmaster.common.config;
 
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 import java.util.List;
 
 public class PackMasterConfig {
-    public static final ForgeConfigSpec SPEC;
+    public static final ModConfigSpec SPEC;
 
-    public static final ForgeConfigSpec.ConfigValue<String> OUTPUT_ROOT;
-    public static final ForgeConfigSpec.BooleanValue PRETTY_JSON;
-    public static final ForgeConfigSpec.BooleanValue INCLUDE_INDEXES;
-    public static final ForgeConfigSpec.BooleanValue INCLUDE_CHECKSUMS;
-    public static final ForgeConfigSpec.IntValue MAX_PARALLELISM;
-    public static final ForgeConfigSpec.BooleanValue DUMP_ON_WORLD_LOAD;
-    public static final ForgeConfigSpec.BooleanValue LOCALHOST_ONLY;
-    public static final ForgeConfigSpec.BooleanValue ALLOW_HTTP_API;
-    public static final ForgeConfigSpec.BooleanValue TOKEN_REQUIRED;
+    public static final ModConfigSpec.ConfigValue<String> OUTPUT_ROOT;
+    public static final ModConfigSpec.BooleanValue PRETTY_JSON;
+    public static final ModConfigSpec.BooleanValue INCLUDE_INDEXES;
+    public static final ModConfigSpec.BooleanValue INCLUDE_CHECKSUMS;
+    public static final ModConfigSpec.IntValue MAX_PARALLELISM;
+    public static final ModConfigSpec.BooleanValue DUMP_ON_WORLD_LOAD;
 
     // Lag diagnostics
-    public static final ForgeConfigSpec.BooleanValue DEV_MODE;
-    public static final ForgeConfigSpec.BooleanValue ALLOW_LAG_COMMANDS;
-    public static final ForgeConfigSpec.IntValue REQUIRE_OP_LEVEL;
-    public static final ForgeConfigSpec.IntValue LAG_REPORT_DEFAULT_DURATION_SECONDS;
-    public static final ForgeConfigSpec.IntValue LAG_REPORT_MAX_DURATION_SECONDS;
-    public static final ForgeConfigSpec.IntValue LAG_REPORT_DEFAULT_TOP_N;
-    public static final ForgeConfigSpec.IntValue LAG_REPORT_MAX_TOP_N;
-    public static final ForgeConfigSpec.IntValue LAG_CHUNK_SCAN_DEFAULT_RADIUS;
-    public static final ForgeConfigSpec.IntValue LAG_CHUNK_SCAN_MAX_RADIUS;
-    public static final ForgeConfigSpec.IntValue LAG_WATCH_DEFAULT_DURATION_SECONDS;
-    public static final ForgeConfigSpec.IntValue LAG_WATCH_MAX_DURATION_SECONDS;
-    public static final ForgeConfigSpec.IntValue LAG_WATCH_DEFAULT_THRESHOLD_MS;
-    public static final ForgeConfigSpec.IntValue LAG_WATCH_MIN_THRESHOLD_MS;
-    public static final ForgeConfigSpec.IntValue LAG_RING_BUFFER_SIZE_TICKS;
-    public static final ForgeConfigSpec.IntValue LAG_SNAPSHOT_MAX_TYPES;
+    public static final ModConfigSpec.BooleanValue DEV_MODE;
+    public static final ModConfigSpec.BooleanValue ALLOW_LAG_COMMANDS;
+    public static final ModConfigSpec.IntValue REQUIRE_OP_LEVEL;
+    public static final ModConfigSpec.IntValue LAG_REPORT_DEFAULT_DURATION_SECONDS;
+    public static final ModConfigSpec.IntValue LAG_REPORT_MAX_DURATION_SECONDS;
+    public static final ModConfigSpec.IntValue LAG_REPORT_DEFAULT_TOP_N;
+    public static final ModConfigSpec.IntValue LAG_REPORT_MAX_TOP_N;
+    public static final ModConfigSpec.IntValue LAG_CHUNK_SCAN_DEFAULT_RADIUS;
+    public static final ModConfigSpec.IntValue LAG_CHUNK_SCAN_MAX_RADIUS;
+    public static final ModConfigSpec.IntValue LAG_WATCH_DEFAULT_DURATION_SECONDS;
+    public static final ModConfigSpec.IntValue LAG_WATCH_MAX_DURATION_SECONDS;
+    public static final ModConfigSpec.IntValue LAG_WATCH_DEFAULT_THRESHOLD_MS;
+    public static final ModConfigSpec.IntValue LAG_WATCH_MIN_THRESHOLD_MS;
+    public static final ModConfigSpec.IntValue LAG_RING_BUFFER_SIZE_TICKS;
+    public static final ModConfigSpec.IntValue LAG_SNAPSHOT_MAX_TYPES;
 
     // Audit system
-    public static final ForgeConfigSpec.BooleanValue AUDIT_ON_WORLD_LOAD;
-    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> ENABLED_AUDITORS;
-    public static final ForgeConfigSpec.BooleanValue INCLUDE_AUDIT_IN_DUMPS;
+    public static final ModConfigSpec.BooleanValue AUDIT_ON_WORLD_LOAD;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> ENABLED_AUDITORS;
+    public static final ModConfigSpec.BooleanValue INCLUDE_AUDIT_IN_DUMPS;
+
+    // Recipe progression authoring inputs
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> FOUNDATIONAL_ITEMS;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> DECLARED_ITEM_TIERS;
 
     static {
-        ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
+        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
 
         builder.comment("Pack Master Configuration").push("general");
 
@@ -69,22 +70,6 @@ public class PackMasterConfig {
         DUMP_ON_WORLD_LOAD = builder
                 .comment("Automatically dump all data when a world loads")
                 .define("dump_on_world_load", false);
-
-        builder.pop();
-
-        builder.comment("Security settings for HTTP API (Phase 3)").push("security");
-
-        LOCALHOST_ONLY = builder
-                .comment("Only allow HTTP connections from localhost")
-                .define("localhost_only", true);
-
-        ALLOW_HTTP_API = builder
-                .comment("Enable HTTP API for serving dumps")
-                .define("allow_http_api", false);
-
-        TOKEN_REQUIRED = builder
-                .comment("Require authentication token for HTTP API")
-                .define("token_required", true);
 
         builder.pop();
 
@@ -171,6 +156,15 @@ public class PackMasterConfig {
                 .comment("Include audit report in dump output alongside manifest.json")
                 .define("include_audit_in_dumps", true);
 
+        builder.pop();
+
+        builder.comment("Recipe graph and progression authoring").push("progression");
+        FOUNDATIONAL_ITEMS = builder
+                .comment("Items treated as explicit progression starting points (resource locations).")
+                .defineListAllowEmpty(List.of("foundational_items"), () -> List.of(), obj -> obj instanceof String s && s.matches("[a-z0-9_.-]+:[a-z0-9_./-]+"));
+        DECLARED_ITEM_TIERS = builder
+                .comment("Explicit item tier overrides as item_id=tier_index (0-based). These override inferred tiers.")
+                .defineListAllowEmpty(List.of("declared_item_tiers"), () -> List.of(), obj -> obj instanceof String s && s.matches("[a-z0-9_.-]+:[a-z0-9_./-]+=[0-9]+"));
         builder.pop();
 
         SPEC = builder.build();

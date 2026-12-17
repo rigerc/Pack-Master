@@ -5,8 +5,8 @@ import com.packmaster.common.categorize.Categorizer;
 import com.packmaster.forge.dumper.AbstractRegistryDumper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.material.Fluid;
-import net.minecraftforge.fluids.FluidType;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.neoforge.fluids.FluidType;
+import com.packmaster.neoforge.compat.ForgeRegistries;
 
 import java.util.*;
 

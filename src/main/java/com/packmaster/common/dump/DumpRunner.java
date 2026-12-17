@@ -11,7 +11,7 @@ import com.packmaster.common.util.PathSanitizer;
 import com.packmaster.common.util.StableJson;
 import com.packmaster.forge.command.AuditCommands;
 import net.minecraft.server.MinecraftServer;
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -224,6 +224,9 @@ public class DumpRunner {
                     dumper.getDatasetId(), result.getTotalEntries(),
                     result.getWrittenFiles(), result.getErrors(),
                     System.currentTimeMillis() - ds);
+            for (DumpResult.DumpError error : result.getErrorList()) {
+                PackMaster.LOGGER.error("Dataset '{}' error: {} ({})", dumper.getDatasetId(), error.getMessage(), error.getExceptionType());
+            }
             return result;
         } catch (Exception e) {
             PackMaster.LOGGER.error("Dump failed for dataset '{}'", dumper.getDatasetId(), e);
@@ -263,7 +266,7 @@ public class DumpRunner {
         manifest.addProperty("pack_id", packId);
         manifest.addProperty("run_id", runId);
         manifest.addProperty("mc_version", PackIdGenerator.getMinecraftVersion());
-        manifest.addProperty("forge_version", PackIdGenerator.getForgeVersion());
+        manifest.addProperty("neoforge_version", PackIdGenerator.getNeoForgeVersion());
         manifest.addProperty("packmaster_version", PackIdGenerator.getPackMasterVersion());
         manifest.addProperty("timestamp", timestamp);
         manifest.addProperty("dry_run", request.isDryRun());
@@ -300,7 +303,7 @@ public class DumpRunner {
     private static void writeModlist(Path runDir, boolean pretty) throws IOException {
         JsonObject root = new JsonObject();
         root.addProperty("mc_version", PackIdGenerator.getMinecraftVersion());
-        root.addProperty("forge_version", PackIdGenerator.getForgeVersion());
+        root.addProperty("neoforge_version", PackIdGenerator.getNeoForgeVersion());
         root.add("mods", PackIdGenerator.getModListJson());
         root.addProperty("total_mods", PackIdGenerator.getModList().size());
 

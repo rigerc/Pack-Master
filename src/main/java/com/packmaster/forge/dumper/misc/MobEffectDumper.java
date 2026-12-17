@@ -8,7 +8,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.packmaster.neoforge.compat.ForgeRegistries;
 
 import java.util.*;
 
@@ -51,24 +51,20 @@ public class MobEffectDumper extends AbstractRegistryDumper<MobEffect> {
         json.addProperty("is_instanteneous", effect.isInstantenous());
         json.addProperty("description_id", effect.getDescriptionId());
 
-        // Attribute modifiers
-        try {
-            Map<Attribute, AttributeModifier> modifiers = effect.getAttributeModifiers();
-            if (modifiers != null && !modifiers.isEmpty()) {
-                JsonArray modsArr = new JsonArray();
-                for (var entry : modifiers.entrySet()) {
-                    JsonObject modJson = new JsonObject();
-                    ResourceLocation attrId = ForgeRegistries.ATTRIBUTES.getKey(entry.getKey());
-                    modJson.addProperty("attribute", attrId != null ? attrId.toString() : entry.getKey().getDescriptionId());
-                    modJson.addProperty("amount", entry.getValue().getAmount());
-                    modJson.addProperty("operation", entry.getValue().getOperation().name());
-                    modJson.addProperty("modifier_name", entry.getValue().getName());
-                    modJson.addProperty("modifier_id", entry.getValue().getId().toString());
-                    modsArr.add(modJson);
-                }
-                json.add("attribute_modifiers", modsArr);
-            }
-        } catch (Exception ignored) {}
+        // Attribute templates are data-driven and are expanded for a representative amplifier.
+        JsonArray modsArr = new JsonArray();
+        effect.createModifiers(0, (attributeHolder, modifier) -> {
+            JsonObject modJson = new JsonObject();
+            String attributeId = attributeHolder.unwrapKey()
+                    .map(key -> key.location().toString())
+                    .orElse(attributeHolder.value().getDescriptionId());
+            modJson.addProperty("attribute", attributeId);
+            modJson.addProperty("amount", modifier.amount());
+            modJson.addProperty("operation", modifier.operation().name().toLowerCase(Locale.ROOT));
+            modJson.addProperty("modifier_id", modifier.id().toString());
+            modsArr.add(modJson);
+        });
+        if (!modsArr.isEmpty()) json.add("attribute_modifiers", modsArr);
 
         json.addProperty("effect_class", effect.getClass().getName());
 

@@ -65,7 +65,7 @@ public final class LagDiagnosticsOutput {
             manifest.addProperty("type", "lag_scan_chunks");
             manifest.addProperty("timestamp", now.format(ISO_FMT));
             manifest.addProperty("mc_version", PackIdGenerator.getMinecraftVersion());
-            manifest.addProperty("forge_version", PackIdGenerator.getForgeVersion());
+            manifest.addProperty("neoforge_version", PackIdGenerator.getNeoForgeVersion());
             manifest.addProperty("pack_id", PackIdGenerator.generate());
             manifest.addProperty("command_args", commandArgs);
             addServerProperties(manifest, server);
@@ -117,7 +117,7 @@ public final class LagDiagnosticsOutput {
         obj.addProperty("type", type);
         obj.addProperty("timestamp", timestamp.format(ISO_FMT));
         obj.addProperty("mc_version", PackIdGenerator.getMinecraftVersion());
-        obj.addProperty("forge_version", PackIdGenerator.getForgeVersion());
+        obj.addProperty("neoforge_version", PackIdGenerator.getNeoForgeVersion());
         obj.addProperty("pack_id", PackIdGenerator.generate());
         obj.addProperty("duration_seconds", session.getDurationSeconds());
         obj.addProperty("ticks_elapsed", session.getTicksElapsed());
@@ -276,7 +276,7 @@ public final class LagDiagnosticsOutput {
 
     private static Path resolveOutputDirForDimension(MinecraftServer server, String dimPath,
                                                      LocalDateTime timestamp) {
-        Path gameDir = server.getServerDirectory().toPath();
+        Path gameDir = server.getServerDirectory();
         String outputRoot = PackMasterConfig.OUTPUT_ROOT.get();
         String timestampStr = timestamp.format(TIMESTAMP_FMT);
         return gameDir.resolve(outputRoot).resolve("diagnostics").resolve("lag")

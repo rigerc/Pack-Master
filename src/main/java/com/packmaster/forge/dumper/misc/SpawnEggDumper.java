@@ -12,7 +12,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.SpawnEggItem;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.packmaster.neoforge.compat.ForgeRegistries;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -78,8 +78,8 @@ public class SpawnEggDumper implements DatasetDumper {
                 json.addProperty("namespace", itemId.getNamespace());
                 json.addProperty("path", itemId.getPath());
 
-                EntityType<?> entityType = egg.getType(null);
-                ResourceLocation entityId = ForgeRegistries.ENTITY_TYPES.getKey(entityType);
+                EntityType<?> entityType = egg.getType(egg.getDefaultInstance());
+                ResourceLocation entityId = entityType != null ? ForgeRegistries.ENTITY_TYPES.getKey(entityType) : null;
                 json.addProperty("entity_type", entityId != null ? entityId.toString() : "unknown");
 
                 try {

@@ -9,7 +9,7 @@ import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.packmaster.neoforge.compat.ForgeRegistries;
 
 import java.util.*;
 
@@ -109,7 +109,7 @@ public class BlockDumper extends AbstractRegistryDumper<Block> {
                     || block instanceof DropperBlock || block instanceof DispenserBlock
                     || block instanceof HopperBlock) return "redstone";
             if (block instanceof BaseRailBlock) return "rail";
-            if (block instanceof GlassBlock || block instanceof StainedGlassBlock
+            if (block instanceof TransparentBlock || block instanceof StainedGlassBlock
                     || block instanceof StainedGlassPaneBlock || block instanceof IronBarsBlock) return "glass";
             if (block instanceof WoolCarpetBlock) return "wool_carpet";
             if (block instanceof TorchBlock || block instanceof LanternBlock
@@ -135,7 +135,7 @@ public class BlockDumper extends AbstractRegistryDumper<Block> {
 
             if (block instanceof CraftingTableBlock || block instanceof FurnaceBlock
                     || block instanceof AbstractFurnaceBlock || block instanceof AnvilBlock
-                    || block instanceof EnchantmentTableBlock || block instanceof BrewingStandBlock
+                    || block instanceof EnchantingTableBlock || block instanceof BrewingStandBlock
                     || block instanceof ChestBlock || block instanceof BarrelBlock
                     || block instanceof ShulkerBoxBlock || block instanceof BeaconBlock
                     || block instanceof BedBlock) return "utility";

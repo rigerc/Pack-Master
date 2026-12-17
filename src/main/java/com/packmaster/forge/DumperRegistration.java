@@ -5,6 +5,8 @@ import com.packmaster.forge.dumper.DataDrivenRegistryDumper;
 import com.packmaster.forge.dumper.loot.LootTableDumper;
 import com.packmaster.forge.dumper.misc.*;
 import com.packmaster.forge.dumper.recipe.RecipeDumper;
+import com.packmaster.forge.dumper.recipe.RecipeGraphDumper;
+import com.packmaster.forge.dumper.recipe.QuestAuthoringExportDumper;
 import com.packmaster.forge.dumper.registry.*;
 import com.packmaster.forge.dumper.tag.TagDumper;
 import com.packmaster.forge.dumper.trade.VillagerTradeDumper;
@@ -14,7 +16,7 @@ import net.minecraft.network.chat.ChatType;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.item.armortrim.TrimMaterial;
 import net.minecraft.world.item.armortrim.TrimPattern;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.packmaster.neoforge.compat.ForgeRegistries;
 
 /**
  * Registers all dataset dumpers at mod initialization time.
@@ -41,6 +43,8 @@ public final class DumperRegistration {
 
         // Recipes, Loot Tables
         DatasetRegistry.register(new RecipeDumper());
+        DatasetRegistry.register(new RecipeGraphDumper());
+        DatasetRegistry.register(new QuestAuthoringExportDumper());
         DatasetRegistry.register(new LootTableDumper());
 
         // Miscellaneous registries
@@ -75,7 +79,7 @@ public final class DumperRegistration {
                 "damage_types",
                 "All damage types with scaling, exhaustion, and effects (1.20+ data-driven).",
                 Registries.DAMAGE_TYPE,
-                DamageType.CODEC));
+                DamageType.DIRECT_CODEC));
 
         DatasetRegistry.register(new DataDrivenRegistryDumper<>(
                 "trim_patterns",
@@ -93,6 +97,6 @@ public final class DumperRegistration {
                 "chat_types",
                 "Data-driven chat type registry: decoration, narration, and style per type.",
                 Registries.CHAT_TYPE,
-                ChatType.CODEC));
+                ChatType.DIRECT_CODEC));
     }
 }

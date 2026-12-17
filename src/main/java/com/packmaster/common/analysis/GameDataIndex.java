@@ -7,7 +7,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.packmaster.neoforge.compat.ForgeRegistries;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -69,7 +69,7 @@ public class GameDataIndex {
 
             // Spawn egg check
             if (entry.getValue() instanceof SpawnEggItem eggItem) {
-                var entityType = eggItem.getType(null);
+                var entityType = eggItem.getType(eggItem.getDefaultInstance());
                 if (entityType != null) {
                     ResourceLocation entityId = ForgeRegistries.ENTITY_TYPES.getKey(entityType);
                     if (entityId != null) {
@@ -103,8 +103,9 @@ public class GameDataIndex {
             var recipeManager = server.getRecipeManager();
             var registryAccess = server.registryAccess();
 
-            for (Recipe<?> recipe : recipeManager.getRecipes()) {
-                ResourceLocation recipeId = recipe.getId();
+            for (var holder : recipeManager.getRecipes()) {
+                Recipe<?> recipe = holder.value();
+                ResourceLocation recipeId = holder.id();
                 modCounts.computeIfAbsent(recipeId.getNamespace(), k -> new int[4])[IDX_RECIPES]++;
 
                 // Output index

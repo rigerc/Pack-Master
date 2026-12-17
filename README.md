@@ -1,12 +1,12 @@
 # Pack Master
 
-A Minecraft Forge mod for 1.20.1 that dumps, analyzes, compares, audits, and exports game data. Designed as a swiss army knife for modpack developers.
+A Minecraft NeoForge mod targeting 1.21.1 / Java 21 that dumps, analyzes, compares, audits, and exports game data. Designed as a swiss army knife for modpack developers.
 
 Pack Master extracts every item, block, entity, recipe, loot table, advancement, biome, and more from your modpack into organized, query-friendly JSON. Then it lets you search across datasets, compare dump runs to track changes, analyze recipe chains and mod contributions, audit pack-authored config files for stale references, and export to CSV or scripting formats.
 
 ## Features
 
-### Data Dumping (27 Datasets)
+### Data Dumping (29 Datasets)
 Dump any or all game data to structured JSON with a single command. Output is deterministic (sorted keys), atomic (crash-safe writes with `fsync` before rename), and organized by mod namespace, category, type, and more. Dumpers that touch non-thread-safe server state (recipes, loot tables, advancements, tags, biomes, worldgen) run on the server main thread; the rest run in a parallel pool.
 
 ### Comparison & Diff
@@ -26,8 +26,20 @@ Search across all items, blocks, and entities by name or ID with glob and regex 
 ### Export
 Export dataset indexes to CSV/TSV for spreadsheet analysis, generate markdown summary reports, or create starter KubeJS/CraftTweaker scripts for orphan items and duplicate recipes.
 
-### HTTP API
-Optional REST API for external tool integration. Localhost-only by default with bearer token authentication.
+### Recipe graph and progression
+Pack Master exports a normalized recipe graph with AND/OR ingredient groups, alternatives, tags, outputs, producer/consumer indexes, bounded dependency traversal, and cycle diagnostics. Progression tiers are explainable and conservative: configured foundational items seed inference, explicit item tiers override derived values, and unresolved items remain unclassified.
+
+### JEI integration
+When JEI is installed, an optional client-only category exposes recipe dependencies and inferred progression tiers. JEI is not required on dedicated servers.
+
+### MCP integration (MC-MCP)
+MC-MCP is bundled in this jar and is the only network transport. Its original profiling, world inspection, chat bridge, ghost builder, and optional action tools are retained for both the client/integrated server and dedicated server. Pack Master adds read-only pm_* tools, resources, and prompts for datasets, recipes, progression, and quest authoring. No Pack Master REST server or second listener is started.
+
+- Client/singleplayer: http://127.0.0.1:47860/mcp
+- Dedicated server: http://127.0.0.1:47870/mcp (bearer token generated in config/mcmcp-common.toml)
+- Actions remain disabled by default; configure [features] actions = true to enable the existing MC-MCP action group. actionsCommands separately gates arbitrary command execution.
+- Press G or run /ghost gui for the original MC-MCP ghost builder. Its new Pack Master button opens Overview, Recipe Explorer, Progression, and Quest Authoring sections.
+- architect/README.md documents the optional Python environment needed for LLM-backed ghost generation.
 
 ### Lag Diagnostics
 Built-in server tick profiling, chunk scanning, and lag spike monitoring (requires dev mode).
@@ -43,10 +55,11 @@ Built-in auditors cross-check pack-authored config files and mod metadata agains
 
 ## Installation
 
-1. Install [Minecraft Forge](https://files.minecraftforge.net/) for 1.20.1 (47.3.0+)
-2. Place `packmaster-1.0.1.jar` in your `mods/` folder
-3. Start the server or singleplayer world
-4. Use `/pm` or `/packmaster` commands (requires OP level 2)
+1. Install [NeoForge](https://neoforged.net/) for Minecraft 1.21.1 (21.1.x)
+2. Place `packmaster-1.0.1+neoforge-1.21.1.jar` in your `mods/` folder
+3. Optionally install JEI for the progression recipe category
+4. Start the server or singleplayer world
+5. Use `/pm` or `/packmaster` commands (requires OP level 2); connect MCP clients to the MC-MCP endpoint above
 
 ---
 
@@ -145,6 +158,8 @@ All commands require operator permission level 2. `/pm` is a shorthand alias for
 | Dataset | Description |
 |---------|-------------|
 | `recipes` | All recipes with result item, ingredients, shaped patterns, cooking time, smithing details. Organized by type, mod, and output item |
+| `recipe_graph` | Normalized AND/OR recipe dependencies, tag alternatives, producer/consumer indexes, bounded traversal diagnostics, and progression tiers with evidence/confidence |
+| `quest_authoring` | Target-agnostic quest schema, objective/reward catalogs, recipe/progression graph, item catalog, and validation report |
 | `loot_tables` | All loot tables with full pool/entry/condition/function data. Organized by namespace and path |
 
 ### Enchantments & Effects (3)
@@ -239,23 +254,8 @@ All settings are in `packmaster.toml` (generated in your config directory on fir
 | `enabled_auditors` | `[skill_gates, treasure_bags, armor_sets, item_tags, tooltip_sync, legacy_content, mod_versions]` | Auditors to run (remove entries to disable individually) |
 | `include_audit_in_dumps` | `true` | Attach audit report to `/pm dump all` output |
 
-### HTTP API
-| Setting | Default | Description |
-|---------|---------|-------------|
-| `allow_http_api` | `false` | Enable REST API |
-| `localhost_only` | `true` | Restrict to localhost connections |
-| `token_required` | `true` | Require bearer token auth |
-
-When the HTTP API is enabled, a random auth token is generated and logged on server start.
-
-### HTTP API Endpoints
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/v1/status` | GET | Server status and mod info |
-| `/api/v1/datasets` | GET | List all datasets |
-| `/api/v1/runs` | GET | List dump runs |
-| `/api/v1/search?q=<query>` | GET | Search across datasets |
+### External tool integration
+External MCP connectivity is planned through MC-MCP. Pack Master has no standalone HTTP API or independently configurable network listener.
 
 ---
 
@@ -276,10 +276,11 @@ Supported filter keys vary by dataset (use `/pm describe <dataset>` to check).
 
 ## Requirements
 
-- Minecraft 1.20.1
-- Forge 47.3.0+
-- Java 17
-- Server-side (works in singleplayer and dedicated servers)
+- Minecraft 1.21.1
+- NeoForge 21.1.x
+- Java 21
+- JEI 19.76.1.484 is optional and client-only
+- Works in singleplayer and dedicated servers; no Pack Master-owned network listener
 
 ## License
 

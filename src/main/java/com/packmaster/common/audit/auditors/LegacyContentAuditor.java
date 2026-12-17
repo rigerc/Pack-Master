@@ -2,7 +2,7 @@ package com.packmaster.common.audit.auditors;
 
 import com.packmaster.common.audit.*;
 import com.packmaster.common.audit.AuditFinding.Severity;
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 
 import java.util.*;
 import java.util.regex.Matcher;

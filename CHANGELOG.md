@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — NeoForge / JEI / MCP foundation
+
+- Removed Pack Master's standalone JDK HTTP server, REST handlers, listener lifecycle, and HTTP-specific configuration. External MCP transport is intended to be provided solely by vendored MC-MCP.
+- Added loader-neutral recipe snapshot models that preserve required ingredient groups, ingredient alternatives, tag references, outputs, stations, unlock metadata, provenance, and completeness.
+- Added deterministic recipe indexes for output and input lookups, bounded upstream/downstream traversal, and item-cycle diagnostics.
+- Added explainable progression tier inference seeded by configured foundational items, with declared tiers taking precedence over inferred tiers.
+- Added a NeoForge 1.21.1 / Java 21 runtime recipe snapshot adapter and recipe_graph dataset export.
+- Added a target-agnostic quest_authoring export preset with JSON Schema, objective/reward catalogs, recipe catalog, and validation diagnostics.
+- Added a read-only recipe graph query facade for producers, consumers, bounded dependency chains, alternatives, cycles, and progression lookups.
+- Added optional client-only JEI integration and a progression recipe category.
+- Migrated data-driven enchantments, painting variants, advancements, loot tables, item components, and other affected Minecraft 1.21.1 APIs.
+- Added JUnit 5 tests for graph indexing, bounded traversal, cycle detection, tier derivation, declared overrides, and unknown acquisition paths.
+
 ## v1.0.1 - Hardening Release
 
 ### Security

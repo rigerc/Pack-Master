@@ -16,7 +16,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.*;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
+import com.packmaster.neoforge.compat.ForgeRegistries;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -63,13 +64,12 @@ public class RecipeDumper implements DatasetDumper {
         JsonArray indexEntries = new JsonArray();
 
         // Get all recipes, sorted
-        List<RecipeHolder<?>> recipes = new ArrayList<>();
-        recipeManager.getRecipes().forEach(r -> recipes.add(new RecipeHolder<>(r)));
-        recipes.sort(Comparator.comparing(r -> r.id.toString()));
+        List<RecipeHolder<?>> recipes = new ArrayList<>(recipeManager.getRecipes());
+        recipes.sort(Comparator.comparing(r -> r.id().toString()));
 
         for (RecipeHolder<?> holder : recipes) {
-            ResourceLocation recipeId = holder.id;
-            Recipe<?> recipe = holder.recipe;
+            ResourceLocation recipeId = holder.id();
+            Recipe<?> recipe = holder.value();
 
             if (!filter.matchesResourceLocation(recipeId)) continue;
 
@@ -295,7 +295,7 @@ public class RecipeDumper implements DatasetDumper {
     }
 
     private String getRecipeTypeId(Recipe<?> recipe) {
-        ResourceLocation typeId = ForgeRegistries.RECIPE_TYPES.getKey(recipe.getType());
+        ResourceLocation typeId = BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType());
         return typeId != null ? typeId.toString() : recipe.getType().toString();
     }
 
@@ -314,18 +314,4 @@ public class RecipeDumper implements DatasetDumper {
         AtomicFileWriter.write(outputDir.resolve("errors.json"), StableJson.toStableJson(root, pretty));
     }
 
-    /**
-     * Wrapper to hold recipe ID and recipe together since 1.20.1 RecipeManager
-     * returns Recipe<?> without the ID directly on the object.
-     */
-    private static class RecipeHolder<T extends Recipe<?>> {
-        final ResourceLocation id;
-        final T recipe;
-
-        @SuppressWarnings("unchecked")
-        RecipeHolder(Recipe<?> recipe) {
-            this.id = recipe.getId();
-            this.recipe = (T) recipe;
-        }
-    }
 }

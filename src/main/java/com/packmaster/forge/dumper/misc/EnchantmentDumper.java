@@ -2,121 +2,164 @@ package com.packmaster.forge.dumper.misc;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.packmaster.common.categorize.Categorizer;
-import com.packmaster.forge.dumper.AbstractRegistryDumper;
+import com.packmaster.PackMaster;
+import com.packmaster.common.dump.DatasetDumper;
+import com.packmaster.common.dump.DumpFilter;
+import com.packmaster.common.dump.DumpResult;
+import com.packmaster.common.io.AtomicFileWriter;
+import com.packmaster.common.util.PathSanitizer;
+import com.packmaster.common.util.StableJson;
+import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.enchantment.Enchantment;
-import net.minecraft.world.item.enchantment.EnchantmentCategory;
-import net.minecraftforge.registries.ForgeRegistries;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.*;
 
-public class EnchantmentDumper extends AbstractRegistryDumper<Enchantment> {
-
-    private static final String[] CATEGORIES = {
-            "weapon", "armor", "tool", "bow", "crossbow", "trident", "fishing_rod", "misc"
-    };
-
-    // Pre-computed incompatibility map, built lazily on first use per dump
-    private Map<ResourceLocation, List<ResourceLocation>> incompatibilityMap;
-
-    @Override
-    public String getDatasetId() { return "enchantments"; }
-
-    @Override
-    public String getDescription() {
-        return "All registered enchantments with levels, rarity, and compatible items.";
+/** Exports data-driven 1.21.1 enchantments from the world's dynamic registry access. */
+public final class EnchantmentDumper implements DatasetDumper {
+    @Override public String getDatasetId() { return "enchantments"; }
+    @Override public String getDescription() {
+        return "Registered enchantments with levels, item applicability, exclusive sets, and incompatible enchantments.";
     }
+    @Override public List<String> getSupportedFilters() { return List.of("namespace", "path_contains"); }
+    @Override public boolean requiresWorldContext() { return true; }
+    @Override public boolean isMainThreadOnly() { return true; }
 
     @Override
-    protected Map<ResourceLocation, Enchantment> getEntries() {
-        Map<ResourceLocation, Enchantment> entries = new LinkedHashMap<>();
-        for (var entry : ForgeRegistries.ENCHANTMENTS.getEntries()) {
-            entries.put(entry.getKey().location(), entry.getValue());
+    public DumpResult dump(Path outputDir, DumpFilter filter, MinecraftServer server,
+                           boolean pretty, boolean dryRun, String runTimestamp) {
+        long started = System.currentTimeMillis();
+        List<DumpResult.DumpError> errors = new ArrayList<>();
+        if (server == null) {
+            return new DumpResult(getDatasetId(), 0, 0, 0,
+                    System.currentTimeMillis() - started, outputDir, errors);
         }
-        return entries;
+
+        Registry<Enchantment> registry;
+        try {
+            registry = server.registryAccess().registryOrThrow(Registries.ENCHANTMENT);
+        } catch (RuntimeException exception) {
+            errors.add(new DumpResult.DumpError("registry", exception.getMessage(),
+                    exception.getClass().getSimpleName()));
+            return new DumpResult(getDatasetId(), 0, 0, errors.size(),
+                    System.currentTimeMillis() - started, outputDir, errors);
+        }
+
+        List<Map.Entry<ResourceLocation, Enchantment>> entries = new ArrayList<>();
+        for (var entry : registry.entrySet()) {
+            entries.add(Map.entry(entry.getKey().location(), entry.getValue()));
+        }
+        entries.sort(Map.Entry.comparingByKey());
+
+        Map<ResourceLocation, List<ResourceLocation>> incompatibilities = new TreeMap<>();
+        for (int i = 0; i < entries.size(); i++) {
+            var a = entries.get(i);
+            Holder<Enchantment> ah = registry.wrapAsHolder(a.getValue());
+            for (int j = i + 1; j < entries.size(); j++) {
+                var b = entries.get(j);
+                Holder<Enchantment> bh = registry.wrapAsHolder(b.getValue());
+                if (!Enchantment.areCompatible(ah, bh)) {
+                    incompatibilities.computeIfAbsent(a.getKey(), ignored -> new ArrayList<>()).add(b.getKey());
+                    incompatibilities.computeIfAbsent(b.getKey(), ignored -> new ArrayList<>()).add(a.getKey());
+                }
+            }
+        }
+
+        int total = 0;
+        int written = 0;
+        JsonArray indexEntries = new JsonArray();
+        for (var entry : entries) {
+            ResourceLocation id = entry.getKey();
+            Enchantment enchantment = entry.getValue();
+            if (!filter.matchesResourceLocation(id)) continue;
+            total++;
+
+            JsonObject index = new JsonObject();
+            index.addProperty("id", id.toString());
+            index.addProperty("namespace", id.getNamespace());
+            indexEntries.add(index);
+            if (dryRun) continue;
+
+            try {
+                JsonObject json = serialize(id, enchantment, registry,
+                        incompatibilities.getOrDefault(id, List.of()), runTimestamp);
+                Path file = outputDir.resolve(PathSanitizer.sanitize(id.getNamespace()))
+                        .resolve(PathSanitizer.sanitize(id.getPath()) + ".json");
+                AtomicFileWriter.write(file, StableJson.toStableJson(json, pretty));
+                written++;
+            } catch (RuntimeException | IOException exception) {
+                PackMaster.LOGGER.error("Failed to export enchantment {}", id, exception);
+                errors.add(new DumpResult.DumpError(id.toString(), exception.getMessage(),
+                        exception.getClass().getSimpleName()));
+            }
+        }
+
+        if (!dryRun) {
+            try {
+                JsonObject index = new JsonObject();
+                index.addProperty("dataset", getDatasetId());
+                index.addProperty("total_count", total);
+                index.add("entries", indexEntries);
+                AtomicFileWriter.write(outputDir.resolve("index.json"), StableJson.toStableJson(index, pretty));
+            } catch (IOException exception) {
+                errors.add(new DumpResult.DumpError("index", exception.getMessage(),
+                        exception.getClass().getSimpleName()));
+            }
+        }
+        return new DumpResult(getDatasetId(), total, dryRun ? 0 : written, errors.size(),
+                System.currentTimeMillis() - started, outputDir, errors);
     }
 
-    @Override
-    protected JsonObject serializeEntry(ResourceLocation id, Enchantment enchantment) {
+    private static JsonObject serialize(ResourceLocation id, Enchantment enchantment,
+                                        Registry<Enchantment> registry,
+                                        List<ResourceLocation> incompatible, String runTimestamp) {
         JsonObject json = new JsonObject();
         json.addProperty("id", id.toString());
         json.addProperty("namespace", id.getNamespace());
         json.addProperty("path", id.getPath());
 
+        Holder<Enchantment> holder = registry.wrapAsHolder(enchantment);
         try {
-            json.addProperty("display_name", enchantment.getFullname(1).getString().replaceAll(" [IV]+$", "").trim());
-        } catch (Exception e) {
+            json.addProperty("display_name", Enchantment.getFullname(holder, 1).getString());
+        } catch (RuntimeException exception) {
             json.addProperty("display_name", id.getPath());
         }
-
-        json.addProperty("max_level", enchantment.getMaxLevel());
         json.addProperty("min_level", enchantment.getMinLevel());
-        json.addProperty("rarity", enchantment.getRarity().name());
-        json.addProperty("is_curse", enchantment.isCurse());
-        json.addProperty("is_tradeable", enchantment.isTradeable());
-        json.addProperty("is_discoverable", enchantment.isDiscoverable());
-        json.addProperty("is_treasure", enchantment.isTreasureOnly());
+        json.addProperty("max_level", enchantment.getMaxLevel());
+        json.addProperty("weight", enchantment.definition().weight());
+        json.addProperty("anvil_cost", enchantment.definition().anvilCost());
 
-        if (enchantment.category != null) {
-            json.addProperty("category", enchantment.category.name());
+        JsonArray slots = new JsonArray();
+        enchantment.definition().slots().forEach(slot -> slots.add(slot.toString()));
+        json.add("equipment_slots", slots);
+
+        JsonArray supported = new JsonArray();
+        for (Holder<Item> item : enchantment.definition().supportedItems()) {
+            ResourceLocation itemId = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item.value());
+            if (itemId != null) supported.add(itemId.toString());
         }
+        json.add("supported_items", supported);
 
-        // Incompatible enchantments (pre-computed)
-        List<ResourceLocation> incompat = getIncompatibilityMap().getOrDefault(id, List.of());
-        if (!incompat.isEmpty()) {
-            JsonArray incompatible = new JsonArray();
-            incompat.forEach(loc -> incompatible.add(loc.toString()));
-            json.add("incompatible_with", incompatible);
+        JsonArray exclusive = new JsonArray();
+        for (Holder<Enchantment> other : enchantment.exclusiveSet()) {
+            other.unwrapKey().ifPresent(key -> exclusive.add(key.location().toString()));
         }
+        json.add("exclusive_set", exclusive);
 
-        json.addProperty("enchantment_class", enchantment.getClass().getName());
+        JsonArray incompatibleJson = new JsonArray();
+        incompatible.forEach(value -> incompatibleJson.add(value.toString()));
+        json.add("incompatible_with", incompatibleJson);
 
+        JsonObject meta = new JsonObject();
+        meta.addProperty("dump_timestamp", runTimestamp);
+        meta.addProperty("registry_model", "data_driven");
+        json.add("packmaster_meta", meta);
         return json;
-    }
-
-    private Map<ResourceLocation, List<ResourceLocation>> getIncompatibilityMap() {
-        if (incompatibilityMap != null) return incompatibilityMap;
-
-        incompatibilityMap = new LinkedHashMap<>();
-        var entries = new ArrayList<>(ForgeRegistries.ENCHANTMENTS.getEntries());
-        for (int i = 0; i < entries.size(); i++) {
-            var a = entries.get(i);
-            ResourceLocation aId = a.getKey().location();
-            for (int j = i + 1; j < entries.size(); j++) {
-                var b = entries.get(j);
-                ResourceLocation bId = b.getKey().location();
-                if (!a.getValue().isCompatibleWith(b.getValue())) {
-                    incompatibilityMap.computeIfAbsent(aId, k -> new ArrayList<>()).add(bId);
-                    incompatibilityMap.computeIfAbsent(bId, k -> new ArrayList<>()).add(aId);
-                }
-            }
-        }
-        // Sort each list for deterministic output
-        incompatibilityMap.values().forEach(list -> list.sort(Comparator.comparing(ResourceLocation::toString)));
-        return incompatibilityMap;
-    }
-
-    @Override
-    protected Categorizer<Enchantment> getCategorizer() {
-        return new Categorizer<>() {
-            @Override
-            public String categorize(Enchantment enchantment) {
-                if (enchantment.category == null) return "uncategorized";
-                return switch (enchantment.category) {
-                    case WEAPON, BREAKABLE -> "weapon";
-                    case ARMOR, ARMOR_HEAD, ARMOR_CHEST, ARMOR_LEGS, ARMOR_FEET, WEARABLE -> "armor";
-                    case DIGGER -> "tool";
-                    case BOW -> "bow";
-                    case CROSSBOW -> "crossbow";
-                    case TRIDENT -> "trident";
-                    case FISHING_ROD -> "fishing_rod";
-                    default -> "misc";
-                };
-            }
-
-            @Override
-            public String[] getKnownCategories() { return CATEGORIES; }
-        };
     }
 }
