@@ -1,0 +1,339 @@
+{
+  "schema_version": 1,
+  "id": "examplepack:create_basics",
+  "title": "Create: First Steps",
+  "metadata": {
+    "pack_id": "b563dc863d5a",
+    "run_id": "20261216_033904",
+    "target_system": null,
+    "notes": "Example only. Ids are from a vanilla + Create 6.0.10 dump; re-validate against your own run."
+  },
+  "quests": [
+    {
+      "schema_version": 1,
+      "id": "examplepack:create/andesite_alloy",
+      "title": "Sturdier Rocks",
+      "description": "Andesite Alloy is the backbone of early Create. Craft it from Andesite plus Iron or Zinc Nuggets.",
+      "objectives": [
+        {
+          "id": "andesite",
+          "type": "acquire",
+          "target": {
+            "kind": "item",
+            "id": "minecraft:andesite"
+          },
+          "count": 16,
+          "metadata": {
+            "sources": [
+              "mined"
+            ]
+          }
+        },
+        {
+          "id": "alloy",
+          "type": "produce",
+          "target": {
+            "kind": "item",
+            "id": "create:andesite_alloy"
+          },
+          "count": 8,
+          "depends_on": [
+            "andesite"
+          ],
+          "metadata": {
+            "sources": [
+              "create:crafting/materials/andesite_alloy",
+              "create:crafting/materials/andesite_alloy_from_zinc"
+            ]
+          }
+        }
+      ],
+      "rewards": [
+        {
+          "type": "experience",
+          "count": 50
+        }
+      ],
+      "metadata": {
+        "tier": 0
+      }
+    },
+    {
+      "schema_version": 1,
+      "id": "examplepack:create/casing",
+      "title": "The Andesite Age",
+      "description": "Apply Andesite Alloy to a stripped log or stripped wood block to make Andesite Casing.",
+      "objectives": [
+        {
+          "id": "casing",
+          "type": "produce",
+          "target": {
+            "kind": "item",
+            "id": "create:andesite_casing"
+          },
+          "count": 4
+        }
+      ],
+      "rewards": [
+        {
+          "type": "item",
+          "target": {
+            "kind": "item",
+            "id": "create:shaft"
+          },
+          "count": 16
+        }
+      ],
+      "metadata": {
+        "tier": 1,
+        "prerequisites": [
+          "examplepack:create/andesite_alloy"
+        ]
+      }
+    },
+    {
+      "schema_version": 1,
+      "id": "examplepack:create/rotation",
+      "title": "Getting Things Turning",
+      "description": "Place a Water Wheel in flowing water and carry the rotation with Shafts and Cogwheels.",
+      "completion": "all",
+      "objectives": [
+        {
+          "id": "wheel",
+          "type": "produce",
+          "target": {
+            "kind": "item",
+            "id": "create:water_wheel"
+          },
+          "count": 1
+        },
+        {
+          "id": "cogs",
+          "type": "produce",
+          "target": {
+            "kind": "item",
+            "id": "create:cogwheel"
+          },
+          "count": 4
+        }
+      ],
+      "rewards": [
+        {
+          "type": "item",
+          "target": {
+            "kind": "item",
+            "id": "create:large_cogwheel"
+          },
+          "count": 2
+        }
+      ],
+      "metadata": {
+        "tier": 1,
+        "prerequisites": [
+          "examplepack:create/casing"
+        ]
+      }
+    },
+    {
+      "schema_version": 1,
+      "id": "examplepack:create/blaze",
+      "title": "Into the Nether",
+      "description": "A Blaze Burner needs a live Blaze: capture one with an Empty Blaze Burner. Bring back some rods too.",
+      "objectives": [
+        {
+          "id": "nether",
+          "type": "visit",
+          "target": {
+            "kind": "dimension",
+            "id": "minecraft:the_nether"
+          }
+        },
+        {
+          "id": "blaze",
+          "type": "defeat",
+          "target": {
+            "kind": "entity",
+            "id": "minecraft:blaze"
+          },
+          "count": 3,
+          "depends_on": [
+            "nether"
+          ]
+        },
+        {
+          "id": "burner",
+          "type": "acquire",
+          "target": {
+            "kind": "item",
+            "id": "create:blaze_burner"
+          },
+          "count": 1,
+          "depends_on": [
+            "nether"
+          ],
+          "metadata": {
+            "assumptions": [
+              "Made in-world by using an Empty Blaze Burner on a Blaze; no recipe in the dump."
+            ]
+          }
+        }
+      ],
+      "rewards": [
+        {
+          "type": "item",
+          "target": {
+            "kind": "item",
+            "id": "create:empty_blaze_burner"
+          },
+          "count": 1
+        }
+      ],
+      "metadata": {
+        "tier": 2,
+        "prerequisites": [
+          "examplepack:create/rotation"
+        ]
+      }
+    },
+    {
+      "schema_version": 1,
+      "id": "examplepack:create/press",
+      "title": "Pressing Matters",
+      "description": "A Mechanical Press over a Depot (or a belt) flattens ingots into sheets. Iron Sheets are needed for the Whisk.",
+      "objectives": [
+        {
+          "id": "press",
+          "type": "produce",
+          "target": {
+            "kind": "item",
+            "id": "create:mechanical_press"
+          },
+          "count": 1
+        },
+        {
+          "id": "sheets",
+          "type": "produce",
+          "target": {
+            "kind": "item",
+            "id": "create:iron_sheet"
+          },
+          "count": 8,
+          "depends_on": [
+            "press"
+          ]
+        }
+      ],
+      "rewards": [
+        {
+          "type": "item",
+          "target": {
+            "kind": "item",
+            "id": "create:depot"
+          },
+          "count": 2
+        }
+      ],
+      "metadata": {
+        "tier": 2,
+        "prerequisites": [
+          "examplepack:create/rotation"
+        ]
+      }
+    },
+    {
+      "schema_version": 1,
+      "id": "examplepack:create/mixing",
+      "title": "Mixing It Up",
+      "description": "A Mechanical Mixer above a Basin mixes ingredients; it needs rotation from below or the side.",
+      "objectives": [
+        {
+          "id": "mixer",
+          "type": "produce",
+          "target": {
+            "kind": "item",
+            "id": "create:mechanical_mixer"
+          },
+          "count": 1
+        },
+        {
+          "id": "basin",
+          "type": "produce",
+          "target": {
+            "kind": "item",
+            "id": "create:basin"
+          },
+          "count": 1
+        }
+      ],
+      "rewards": [
+        {
+          "type": "item",
+          "target": {
+            "kind": "item",
+            "id": "create:andesite_alloy"
+          },
+          "count": 16
+        }
+      ],
+      "metadata": {
+        "tier": 3,
+        "prerequisites": [
+          "examplepack:create/press"
+        ]
+      }
+    },
+    {
+      "schema_version": 1,
+      "id": "examplepack:create/brass",
+      "title": "Brass Age",
+      "description": "Mix Copper and Zinc Ingots in a Mechanical Mixer over a Basin heated by a Blaze Burner.",
+      "objectives": [
+        {
+          "id": "zinc",
+          "type": "acquire",
+          "target": {
+            "kind": "item_tag",
+            "id": "c:ingots/zinc"
+          },
+          "count": 8
+        },
+        {
+          "id": "brass",
+          "type": "produce",
+          "target": {
+            "kind": "item",
+            "id": "create:brass_ingot"
+          },
+          "count": 8,
+          "depends_on": [
+            "zinc"
+          ]
+        }
+      ],
+      "rewards": [
+        {
+          "type": "item",
+          "target": {
+            "kind": "item",
+            "id": "create:electron_tube"
+          },
+          "count": 2
+        },
+        {
+          "type": "unlock_recipe",
+          "target": {
+            "kind": "recipe",
+            "id": "create:crafting/kinetics/brass_hand"
+          }
+        }
+      ],
+      "metadata": {
+        "tier": 4,
+        "prerequisites": [
+          "examplepack:create/blaze",
+          "examplepack:create/mixing"
+        ]
+      }
+    }
+  ]
+}

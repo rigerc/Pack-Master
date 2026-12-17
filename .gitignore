@@ -18,6 +18,7 @@ bin/
 # Eclipse / IDEA project metadata written by forge plugin
 eclipse/
 run/
+run-server/
 runs/
 
 # Generated resources that are checked-in separately if desired
@@ -36,5 +37,7 @@ logs/
 .env
 .env.local
 
-# Claude / workspace state
-.claude/
+# Claude / workspace state (project skills are shared)
+.claude/*
+!.claude/skills/
+**/__pycache__/
