@@ -160,11 +160,12 @@ public class PackMasterConfig {
 
         builder.comment("Recipe graph and progression authoring").push("progression");
         FOUNDATIONAL_ITEMS = builder
-                .comment("Items treated as explicit progression starting points (resource locations).")
-                .defineListAllowEmpty(List.of("foundational_items"), () -> List.of(), obj -> obj instanceof String s && s.matches("[a-z0-9_.-]+:[a-z0-9_./-]+"));
+                .comment("Items treated as explicit progression starting points (resource locations). "
+                        + "Fluids use a fluid: prefix, e.g. fluid:minecraft:water.")
+                .defineListAllowEmpty(List.of("foundational_items"), () -> List.of(), obj -> obj instanceof String s && s.matches("(fluid:)?[a-z0-9_.-]+:[a-z0-9_./-]+"));
         DECLARED_ITEM_TIERS = builder
                 .comment("Explicit item tier overrides as item_id=tier_index (0-based). These override inferred tiers.")
-                .defineListAllowEmpty(List.of("declared_item_tiers"), () -> List.of(), obj -> obj instanceof String s && s.matches("[a-z0-9_.-]+:[a-z0-9_./-]+=[0-9]+"));
+                .defineListAllowEmpty(List.of("declared_item_tiers"), () -> List.of(), obj -> obj instanceof String s && s.matches("(fluid:)?[a-z0-9_.-]+:[a-z0-9_./-]+=[0-9]+"));
         builder.pop();
 
         SPEC = builder.build();

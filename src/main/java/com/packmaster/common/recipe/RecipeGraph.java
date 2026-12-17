@@ -36,20 +36,31 @@ public final class RecipeGraph {
 
     /** Returns the bounded set of recipes and items required upstream of an item. */
     public Set<String> upstreamItems(String itemId, int maxDepth, int maxNodes) {
-        return traverse(itemId, maxDepth, maxNodes, true);
+        return upstreamItemDepths(itemId, maxDepth, maxNodes).keySet();
     }
 
     /** Returns the bounded set of products reachable downstream from an item. */
     public Set<String> downstreamItems(String itemId, int maxDepth, int maxNodes) {
+        return downstreamItemDepths(itemId, maxDepth, maxNodes).keySet();
+    }
+
+    /** Upstream items with the number of recipe hops from the root (1 = a direct ingredient). */
+    public Map<String, Integer> upstreamItemDepths(String itemId, int maxDepth, int maxNodes) {
+        return traverse(itemId, maxDepth, maxNodes, true);
+    }
+
+    /** Downstream items with the number of recipe hops from the root (1 = a direct product). */
+    public Map<String, Integer> downstreamItemDepths(String itemId, int maxDepth, int maxNodes) {
         return traverse(itemId, maxDepth, maxNodes, false);
     }
 
-    private Set<String> traverse(String root, int maxDepth, int maxNodes, boolean upstream) {
+    private Map<String, Integer> traverse(String root, int maxDepth, int maxNodes, boolean upstream) {
         if (maxDepth < 0 || maxNodes < 1) throw new IllegalArgumentException("Invalid traversal bounds");
-        LinkedHashSet<String> visited = new LinkedHashSet<>();
+        LinkedHashMap<String, Integer> visited = new LinkedHashMap<>();
+        visited.put(root, 0);
         ArrayDeque<NodeDepth> queue = new ArrayDeque<>();
         queue.add(new NodeDepth(root, 0));
-        while (!queue.isEmpty() && visited.size() < maxNodes) {
+        while (!queue.isEmpty() && visited.size() <= maxNodes) {
             NodeDepth current = queue.removeFirst();
             if (current.depth() >= maxDepth) continue;
             List<RecipeDefinition> adjacent = upstream
@@ -63,14 +74,15 @@ public final class RecipeGraph {
                 }
                 nextItems.sort(String::compareTo);
                 for (String next : nextItems) {
-                    if (visited.add(next) && visited.size() < maxNodes) {
+                    if (visited.size() > maxNodes) break;
+                    if (visited.putIfAbsent(next, current.depth() + 1) == null) {
                         queue.addLast(new NodeDepth(next, current.depth() + 1));
                     }
                 }
             }
         }
         visited.remove(root);
-        return Collections.unmodifiableSet(visited);
+        return Collections.unmodifiableMap(visited);
     }
 
     /** Detects item-level cycles in the projected ingredient-to-output graph. */

@@ -13,7 +13,8 @@ import com.packmaster.common.recipe.RecipeDefinition;
 import com.packmaster.common.recipe.RecipeGraph;
 import com.packmaster.common.recipe.RecipeGraphBuilder;
 import com.packmaster.common.recipe.RecipeIngredientGroup;
-import com.packmaster.common.recipe.RecipeOutput;
+import com.packmaster.common.recipe.RecipeDefinitionJson;
+import com.packmaster.common.recipe.RecipeNodeIds;
 import com.packmaster.common.util.StableJson;
 import com.packmaster.neoforge.recipe.RecipeGraphRuntimeAdapter;
 import net.minecraft.resources.ResourceLocation;
@@ -257,40 +258,13 @@ public final class QuestAuthoringExportDumper implements DatasetDumper {
                                              ProgressionTierAnalyzer.Analysis tiers,
                                              String timestamp) {
         JsonObject root = new JsonObject();
-        root.addProperty("schema_version", 1);
+        root.addProperty("schema_version", RecipeGraphDumper.SCHEMA_VERSION);
         root.addProperty("recipe_count", graph.recipesById().size());
         root.addProperty("item_count", graph.itemIds().size());
 
         JsonArray recipes = new JsonArray();
         for (RecipeDefinition recipe : graph.recipesById().values()) {
-            JsonObject item = new JsonObject();
-            item.addProperty("id", recipe.recipeId());
-            item.addProperty("type", recipe.recipeType());
-            item.addProperty("namespace", recipe.namespace());
-            item.addProperty("source", recipe.source());
-            item.addProperty("completeness", recipe.completeness().name().toLowerCase(Locale.ROOT));
-
-            JsonArray inputs = new JsonArray();
-            for (RecipeIngredientGroup group : recipe.inputs()) {
-                JsonObject input = new JsonObject();
-                input.addProperty("count", group.count());
-                if (group.tagId() != null) input.addProperty("tag", group.tagId());
-                JsonArray alternatives = new JsonArray();
-                group.alternatives().forEach(alternatives::add);
-                input.add("alternatives", alternatives);
-                inputs.add(input);
-            }
-            item.add("inputs", inputs);
-
-            JsonArray outputs = new JsonArray();
-            for (RecipeOutput output : recipe.outputs()) {
-                JsonObject result = new JsonObject();
-                result.addProperty("item", output.itemId());
-                result.addProperty("count", output.count());
-                outputs.add(result);
-            }
-            item.add("outputs", outputs);
-            recipes.add(item);
+            recipes.add(RecipeDefinitionJson.serialize(recipe));
         }
         root.add("recipes", recipes);
 
@@ -319,6 +293,7 @@ public final class QuestAuthoringExportDumper implements DatasetDumper {
         for (String itemId : graph.itemIds()) {
             JsonObject item = new JsonObject();
             item.addProperty("id", itemId);
+            item.addProperty("kind", RecipeNodeIds.kind(itemId));
             var tier = tiers.assignments().get(itemId);
             if (tier != null) {
                 item.addProperty("tier", tier.tier());

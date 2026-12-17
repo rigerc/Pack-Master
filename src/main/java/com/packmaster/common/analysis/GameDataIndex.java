@@ -5,8 +5,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.SpawnEggItem;
-import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraft.world.item.crafting.Recipe;
+import com.packmaster.common.recipe.RecipeDefinition;
+import com.packmaster.common.recipe.RecipeIngredientGroup;
+import com.packmaster.common.recipe.RecipeNodeIds;
+import com.packmaster.common.recipe.RecipeOutput;
+import com.packmaster.neoforge.recipe.RecipeGraphRuntimeAdapter;
 import com.packmaster.neoforge.compat.ForgeRegistries;
 
 import java.util.*;
@@ -104,34 +107,42 @@ public class GameDataIndex {
             var registryAccess = server.registryAccess();
 
             for (var holder : recipeManager.getRecipes()) {
-                Recipe<?> recipe = holder.value();
                 ResourceLocation recipeId = holder.id();
                 modCounts.computeIfAbsent(recipeId.getNamespace(), k -> new int[4])[IDX_RECIPES]++;
 
-                // Output index
+                // Every item output (secondary and chance outputs included) and every distinct
+                // input item, read through the same extraction as the recipe datasets.
+                RecipeDefinition normalized;
                 try {
-                    ItemStack output = recipe.getResultItem(registryAccess);
-                    if (!output.isEmpty()) {
-                        ResourceLocation outputId = ForgeRegistries.ITEMS.getKey(output.getItem());
-                        if (outputId != null) {
-                            outputToRecipes.computeIfAbsent(outputId, k -> new ArrayList<>()).add(recipeId);
-                            itemsWithRecipeOutput.add(outputId);
-                        }
+                    normalized = RecipeGraphRuntimeAdapter.convert(holder, registryAccess);
+                } catch (Exception e) {
+                    continue;
+                }
+                // The output index (and so the duplicate-output report) keys on the primary
+                // output only: a by-product shared with other recipes is not a recipe conflict.
+                boolean primary = true;
+                for (RecipeOutput output : normalized.outputs()) {
+                    if (output.isFluid()) continue;
+                    ResourceLocation outputId = ResourceLocation.tryParse(output.itemId());
+                    if (outputId == null) continue;
+                    itemsWithRecipeOutput.add(outputId);
+                    if (primary) {
+                        outputToRecipes.computeIfAbsent(outputId, k -> new ArrayList<>()).add(recipeId);
+                        primary = false;
                     }
-                } catch (Exception ignored) {}
+                }
 
-                // Input index
-                try {
-                    for (Ingredient ingredient : recipe.getIngredients()) {
-                        if (ingredient.isEmpty()) continue;
-                        for (ItemStack stack : ingredient.getItems()) {
-                            ResourceLocation inputId = ForgeRegistries.ITEMS.getKey(stack.getItem());
-                            if (inputId != null) {
-                                inputToRecipes.computeIfAbsent(inputId, k -> new ArrayList<>()).add(recipeId);
-                            }
-                        }
+                Set<ResourceLocation> inputs = new TreeSet<>();
+                for (RecipeIngredientGroup group : normalized.inputs()) {
+                    for (String alternative : group.alternatives()) {
+                        if (RecipeNodeIds.isFluid(alternative)) continue;
+                        ResourceLocation inputId = ResourceLocation.tryParse(alternative);
+                        if (inputId != null) inputs.add(inputId);
                     }
-                } catch (Exception ignored) {}
+                }
+                for (ResourceLocation inputId : inputs) {
+                    inputToRecipes.computeIfAbsent(inputId, k -> new ArrayList<>()).add(recipeId);
+                }
             }
         } catch (Exception e) {
             PackMaster.LOGGER.warn("Failed to index recipes: {}", e.getMessage());

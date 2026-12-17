@@ -33,6 +33,30 @@ class ProgressionTierAnalyzerTest {
     }
 
     @Test
+    void chanceOutputsAndFluidInputsAreTracked() {
+        RecipeDefinition wash = new RecipeDefinition("test:wash_gravel", "create:splashing", "test",
+                List.of(new RecipeIngredientGroup(List.of("minecraft:gravel"), 1, null, null)),
+                List.of(new RecipeOutput("minecraft:flint", 1, 0.25)),
+                List.of("create:encased_fan"), List.of(), "runtime", RecipeDefinition.Completeness.COMPLETE);
+        RecipeDefinition fill = new RecipeDefinition("test:fill", "create:filling", "test",
+                List.of(new RecipeIngredientGroup(List.of("minecraft:bread"), 1, null, null),
+                        new RecipeIngredientGroup(List.of(RecipeNodeIds.fluid("create:honey")), 250, null, null)),
+                List.of(new RecipeOutput("create:sweet_roll", 1)),
+                List.of(), List.of(), "runtime", RecipeDefinition.Completeness.COMPLETE);
+        RecipeGraph graph = RecipeGraphBuilder.build(List.of(wash, fill));
+
+        var analysis = ProgressionTierAnalyzer.analyze(graph,
+                Set.of("minecraft:gravel", "create:encased_fan", "minecraft:bread"), Map.of(), null);
+
+        var flint = analysis.assignments().get("minecraft:flint");
+        assertEquals("medium", flint.confidence());
+        assertTrue(flint.warnings().stream().anyMatch(w -> w.contains("25.0%")));
+        // The honey is required but unseeded, so the sweet roll stays unclassified.
+        assertNull(analysis.assignments().get("create:sweet_roll"));
+        assertTrue(analysis.unclassifiedItems().contains("fluid:create:honey"));
+    }
+
+    @Test
     void declaredTierOverridesDerivedTier() {
         RecipeDefinition recipe = new RecipeDefinition("test:make_item", "test:type", "test",
                 List.of(new RecipeIngredientGroup(List.of("test:base"), 1, null, null)),

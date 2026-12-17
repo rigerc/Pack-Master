@@ -28,6 +28,20 @@ class RecipeGraphBuilderTest {
     }
 
     @Test
+    void indexesARecipeOncePerItemAcrossRepeatedSlots() {
+        RecipeIngredientGroup plank = new RecipeIngredientGroup(List.of("minecraft:oak_planks"), 1, null, null);
+        RecipeDefinition chest = new RecipeDefinition("minecraft:chest", "minecraft:crafting", "minecraft",
+                List.of(plank, plank, plank, plank),
+                List.of(new RecipeOutput("minecraft:chest", 1), new RecipeOutput("minecraft:chest", 1, 0.5)),
+                List.of(), List.of(), "test", RecipeDefinition.Completeness.COMPLETE);
+
+        RecipeGraph graph = RecipeGraphBuilder.build(List.of(chest));
+
+        assertEquals(1, graph.recipesUsing("minecraft:oak_planks").size());
+        assertEquals(1, graph.recipesProducing("minecraft:chest").size());
+    }
+
+    @Test
     void rejectsDuplicateRecipeIds() {
         RecipeDefinition recipe = new RecipeDefinition("test:r", "test:type", "test",
                 List.of(), List.of(new RecipeOutput("test:item", 1)),

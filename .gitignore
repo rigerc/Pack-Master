@@ -18,6 +18,7 @@ bin/
 # Eclipse / IDEA project metadata written by forge plugin
 eclipse/
 run/
+run-server/
 runs/
 
 # Generated resources that are checked-in separately if desired
@@ -38,3 +39,32 @@ logs/
 
 # Claude / workspace state
 .claude/
+**/__pycache__/
+
+# >>> agnostic-ai (managed) >>>
+# Generated paths. Edit specs, not this block. Run `agnostic-ai sync` to refresh.
+# Not committed: a fresh clone or `git worktree` lacks these until `agnostic-ai sync` runs (e.g. a post-checkout hook).
+/.agents/skills/
+/.agnostic-ai/.command-lock
+/.agnostic-ai/.sync-state
+/.agnostic-ai/local/
+/.agnostic-ai/packs/
+/.claude/agent-memory-local/
+/.claude/scheduled_tasks.lock
+/.claude/scheduled_tasks.lock.bak
+/.claude/settings.local.json
+/.claude/settings.local.json.bak
+/.claude/skills/
+/.claude/worktrees/
+/.codex/config.toml
+/.codex/config.toml.bak
+/.opencode/skills/
+/.pi/skills/
+/AGENTS.md
+/AGENTS.md.bak
+/CLAUDE.md
+/CLAUDE.md.bak
+/agnostic-ai.local.yaml
+/opencode.json
+/opencode.json.bak
+# <<< agnostic-ai (managed) <<<

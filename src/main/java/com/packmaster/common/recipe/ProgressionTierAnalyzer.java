@@ -135,8 +135,15 @@ public final class ProgressionTierAnalyzer {
                     TierAssignment old = result.get(output.itemId());
                     if (old == null || candidateTier < old.tier()
                             || (candidateTier == old.tier() && candidateDepth < old.minimumRecipeDepth())) {
+                        List<String> outputWarnings = warnings;
+                        if (!output.guaranteed()) {
+                            outputWarnings = new ArrayList<>(warnings);
+                            outputWarnings.add("Only a chance output (" + Math.round(output.chance() * 1000) / 10.0
+                                    + "%) of recipe " + recipe.recipeId());
+                        }
                         result.put(output.itemId(), assignment(output.itemId(), candidateTier, candidateDepth,
-                                "derived", partial ? "medium" : "high", evidence, warnings, tierLabels));
+                                "derived", partial || !output.guaranteed() ? "medium" : "high",
+                                evidence, outputWarnings, tierLabels));
                         changed = true;
                     }
                 }

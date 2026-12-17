@@ -119,7 +119,8 @@ public final class PackMasterJeiPlugin implements IModPlugin {
                     ItemStack stack = itemStack(itemId, group.count());
                     if (!stack.isEmpty()) alternatives.add(stack);
                 }
-                inputs.add(alternatives);
+                // Fluid-only groups have no item stack to show.
+                if (!alternatives.isEmpty()) inputs.add(alternatives);
             }
 
             List<ItemStack> outputs = new ArrayList<>();

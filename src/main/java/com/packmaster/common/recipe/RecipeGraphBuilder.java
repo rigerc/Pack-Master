@@ -19,15 +19,18 @@ public final class RecipeGraphBuilder {
             if (previous != null) {
                 throw new IllegalArgumentException("Duplicate recipe ID: " + recipe.recipeId());
             }
-            for (RecipeOutput output : recipe.outputs()) {
-                itemIds.add(output.itemId());
-                byOutput.computeIfAbsent(output.itemId(), ignored -> new ArrayList<>()).add(recipe);
+            // A recipe is indexed once per item, however many slots or outputs name it.
+            Set<String> outputIds = new TreeSet<>();
+            for (RecipeOutput output : recipe.outputs()) outputIds.add(output.itemId());
+            for (String itemId : outputIds) {
+                itemIds.add(itemId);
+                byOutput.computeIfAbsent(itemId, ignored -> new ArrayList<>()).add(recipe);
             }
-            for (RecipeIngredientGroup group : recipe.inputs()) {
-                for (String itemId : group.alternatives()) {
-                    itemIds.add(itemId);
-                    byInput.computeIfAbsent(itemId, ignored -> new ArrayList<>()).add(recipe);
-                }
+            Set<String> inputIds = new TreeSet<>();
+            for (RecipeIngredientGroup group : recipe.inputs()) inputIds.addAll(group.alternatives());
+            for (String itemId : inputIds) {
+                itemIds.add(itemId);
+                byInput.computeIfAbsent(itemId, ignored -> new ArrayList<>()).add(recipe);
             }
             itemIds.addAll(recipe.stationIds());
         }
