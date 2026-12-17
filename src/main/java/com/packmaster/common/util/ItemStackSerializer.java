@@ -14,7 +14,7 @@ public final class ItemStackSerializer {
     private ItemStackSerializer() {}
 
     /**
-     * Serialize an ItemStack to a JSON object with item, count, and optional nbt_snbt fields.
+     * Serialize an ItemStack to a JSON object with item, count, and an optional component_patch field.
      */
     public static JsonObject serialize(ItemStack stack) {
         JsonObject json = new JsonObject();
@@ -26,8 +26,9 @@ public final class ItemStackSerializer {
         ResourceLocation itemId = ForgeRegistries.ITEMS.getKey(stack.getItem());
         json.addProperty("item", itemId != null ? itemId.toString() : "unknown");
         json.addProperty("count", stack.getCount());
-        if (!stack.getComponents().isEmpty()) {
-            json.addProperty("components", stack.getComponents().toString());
+        // Only what differs from the item's defaults: getComponents() always includes the
+        // prototype (max stack size, rarity, ...), which says nothing about this stack.
+        if (!stack.getComponentsPatch().isEmpty()) {
             json.addProperty("component_patch", stack.getComponentsPatch().toString());
         }
         return json;

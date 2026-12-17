@@ -1,10 +1,13 @@
 package com.packmaster.neoforge.recipe;
 
+import com.packmaster.PackMaster;
 import com.packmaster.common.recipe.RecipeDefinition;
 import com.packmaster.common.recipe.RecipeGraph;
 import com.packmaster.common.recipe.RecipeGraphBuilder;
 import com.packmaster.common.recipe.RecipeIngredientGroup;
-import com.packmaster.common.recipe.RecipeOutput;
+import com.packmaster.common.recipe.RecipeStations;
+import com.packmaster.common.util.ReflectionHelper;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -13,10 +16,11 @@ import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.world.item.crafting.SmithingTransformRecipe;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Converts a live 1.21.1 RecipeManager snapshot to the loader-neutral recipe graph.
@@ -25,6 +29,8 @@ import java.util.List;
  * immutable and safe to pass to background analysis workers.
  */
 public final class RecipeGraphRuntimeAdapter {
+    private static final AtomicBoolean EXTRACTOR_FAILURE_LOGGED = new AtomicBoolean();
+
     private RecipeGraphRuntimeAdapter() {}
 
     public static RecipeGraph snapshot(MinecraftServer server) {
@@ -44,76 +50,78 @@ public final class RecipeGraphRuntimeAdapter {
         return RecipeGraphBuilder.build(definitions);
     }
 
-    private static RecipeDefinition convert(RecipeHolder<?> holder, HolderLookup.Provider registries) {
+    /**
+     * Normalizes one recipe: a mod-specific extractor when one handles it, otherwise the
+     * generic {@code getIngredients()} / {@code getResultItem()} reading.
+     */
+    public static RecipeDefinition convert(RecipeHolder<?> holder, HolderLookup.Provider registries) {
         Recipe<?> recipe = holder.value();
         ResourceLocation id = holder.id();
         ResourceLocation type = BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType());
+        String typeId = type == null ? "unknown:unknown" : type.toString();
 
-        List<RecipeIngredientGroup> inputs = new ArrayList<>();
-        boolean opaque = false;
-        boolean partial = false;
-        for (Ingredient ingredient : recipe.getIngredients()) {
-            List<String> alternatives = new ArrayList<>();
-            String tagId = null;
-            boolean custom = ingredient.isCustom();
-            if (custom) opaque = true;
-
-            if (!custom) {
-                for (Ingredient.Value value : ingredient.getValues()) {
-                    if (value instanceof Ingredient.TagValue tagValue) {
-                        tagId = tagValue.tag().location().toString();
-                    }
-                }
-            }
-
-            // Ingredient#getItems resolves tag and custom ingredient alternatives in the active registry context.
+        RecipeExtraction extraction = null;
+        for (RecipeExtractor extractor : RecipeExtractors.active()) {
+            RecipeExtraction candidate = new RecipeExtraction();
             try {
-                for (ItemStack stack : ingredient.getItems()) {
-                    ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
-                    if (itemId != null && !stack.isEmpty()) alternatives.add(itemId.toString());
+                if (extractor.extract(recipe, registries, candidate)) {
+                    extraction = candidate;
+                    break;
                 }
-            } catch (RuntimeException e) {
-                // Custom/unsupported ingredients may not expose items.
-                opaque = true;
+            } catch (RuntimeException | LinkageError e) {
+                if (EXTRACTOR_FAILURE_LOGGED.compareAndSet(false, true)) {
+                    PackMaster.LOGGER.warn("Recipe extractor {} failed on {}; falling back to generic extraction "
+                            + "(further failures are not logged)", extractor.getClass().getSimpleName(), id, e);
+                }
             }
-
-            if (alternatives.isEmpty()) {
-                // A custom ingredient may not expose its full domain. Preserve its opaque status
-                // instead of pretending it has no dependency.
-                if (custom) opaque = true;
-                else partial = true;
-            }
-            inputs.add(new RecipeIngredientGroup(alternatives, 1, tagId,
-                    tagId == null ? null : "#" + tagId));
+        }
+        if (extraction == null) {
+            extraction = extractGeneric(recipe, registries);
+            RecipeStations.forType(typeId).forEach(extraction::addStation);
         }
 
-        List<RecipeOutput> outputs = new ArrayList<>();
-        try {
-            ItemStack result = recipe.getResultItem(registries);
-            if (!result.isEmpty()) {
-                ResourceLocation outputId = BuiltInRegistries.ITEM.getKey(result.getItem());
-                if (outputId != null) outputs.add(new RecipeOutput(outputId.toString(), result.getCount()));
-            }
-        } catch (RuntimeException ignored) {
-            partial = true;
-        }
-        if (outputs.isEmpty()) partial = true;
-
-        RecipeDefinition.Completeness completeness = opaque
+        List<RecipeIngredientGroup> inputs = extraction.mergedInputs();
+        boolean partial = extraction.partial() || extraction.outputs().isEmpty()
+                // Something is made from nothing: the inputs are stored where we cannot see them.
+                || inputs.isEmpty();
+        RecipeDefinition.Completeness completeness = extraction.opaque()
                 ? RecipeDefinition.Completeness.OPAQUE
                 : partial ? RecipeDefinition.Completeness.PARTIAL
                 : RecipeDefinition.Completeness.COMPLETE;
 
         return new RecipeDefinition(
                 id.toString(),
-                type == null ? "unknown:unknown" : type.toString(),
+                typeId,
                 id.getNamespace(),
                 inputs,
-                outputs,
-                List.of(),
+                extraction.outputs(),
+                extraction.stations(),
                 List.of(),
                 id.getNamespace(),
                 completeness
         );
+    }
+
+    private static RecipeExtraction extractGeneric(Recipe<?> recipe, HolderLookup.Provider registries) {
+        RecipeExtraction extraction = new RecipeExtraction();
+        if (recipe instanceof SmithingTransformRecipe) {
+            // Vanilla smithing keeps its slots in fields and returns no getIngredients().
+            for (String slot : List.of("template", "base", "addition")) {
+                Ingredient ingredient = ReflectionHelper.getField(recipe, slot, Ingredient.class);
+                if (ingredient == null) extraction.markPartial();
+                else extraction.addItemIngredient(ingredient, 1);
+            }
+        } else {
+            for (Ingredient ingredient : recipe.getIngredients()) {
+                extraction.addItemIngredient(ingredient, 1);
+            }
+        }
+        try {
+            ItemStack result = recipe.getResultItem(registries);
+            extraction.addItemOutput(result, 1.0);
+        } catch (RuntimeException ignored) {
+            extraction.markPartial();
+        }
+        return extraction;
     }
 }

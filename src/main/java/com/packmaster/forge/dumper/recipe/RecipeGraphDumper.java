@@ -11,8 +11,7 @@ import com.packmaster.common.io.AtomicFileWriter;
 import com.packmaster.common.recipe.ProgressionTierAnalyzer;
 import com.packmaster.common.recipe.RecipeDefinition;
 import com.packmaster.common.recipe.RecipeGraph;
-import com.packmaster.common.recipe.RecipeIngredientGroup;
-import com.packmaster.common.recipe.RecipeOutput;
+import com.packmaster.common.recipe.RecipeDefinitionJson;
 import com.packmaster.common.util.StableJson;
 import com.packmaster.neoforge.recipe.RecipeGraphRuntimeAdapter;
 import net.minecraft.resources.ResourceLocation;
@@ -29,6 +28,12 @@ import java.util.Set;
 
 /** Exports a normalized recipe graph and explainable progression tier analysis. */
 public final class RecipeGraphDumper implements DatasetDumper {
+    /**
+     * 2: fluid nodes ({@code fluid:} ids), output chance, input/output kind, stations and
+     * merged repeated ingredient slots.
+     */
+    static final int SCHEMA_VERSION = 2;
+
     @Override public String getDatasetId() { return "recipe_graph"; }
 
     @Override public String getDescription() {
@@ -66,49 +71,14 @@ public final class RecipeGraphDumper implements DatasetDumper {
 
         try {
             JsonObject root = new JsonObject();
-            root.addProperty("schema_version", 1);
+            root.addProperty("schema_version", SCHEMA_VERSION);
             root.addProperty("dataset", getDatasetId());
             root.addProperty("recipe_count", graph.recipesById().size());
             root.addProperty("item_count", graph.itemIds().size());
 
             JsonArray recipes = new JsonArray();
             for (RecipeDefinition recipe : graph.recipesById().values()) {
-                JsonObject item = new JsonObject();
-                item.addProperty("id", recipe.recipeId());
-                item.addProperty("type", recipe.recipeType());
-                item.addProperty("namespace", recipe.namespace());
-                item.addProperty("source", recipe.source());
-                item.addProperty("completeness", recipe.completeness().name().toLowerCase());
-
-                JsonArray inputs = new JsonArray();
-                for (RecipeIngredientGroup group : recipe.inputs()) {
-                    JsonObject input = new JsonObject();
-                    input.addProperty("count", group.count());
-                    if (group.tagId() != null) input.addProperty("tag", group.tagId());
-                    if (group.sourceDefinition() != null) input.addProperty("source_definition", group.sourceDefinition());
-                    JsonArray alternatives = new JsonArray();
-                    group.alternatives().forEach(alternatives::add);
-                    input.add("alternatives", alternatives);
-                    inputs.add(input);
-                }
-                item.add("inputs", inputs);
-
-                JsonArray outputs = new JsonArray();
-                for (RecipeOutput output : recipe.outputs()) {
-                    JsonObject result = new JsonObject();
-                    result.addProperty("item", output.itemId());
-                    result.addProperty("count", output.count());
-                    outputs.add(result);
-                }
-                item.add("outputs", outputs);
-
-                JsonArray stations = new JsonArray();
-                recipe.stationIds().forEach(stations::add);
-                item.add("stations", stations);
-                JsonArray unlocks = new JsonArray();
-                recipe.unlockIds().forEach(unlocks::add);
-                item.add("unlocks", unlocks);
-                recipes.add(item);
+                recipes.add(RecipeDefinitionJson.serialize(recipe));
             }
             root.add("recipes", recipes);
 
@@ -176,7 +146,7 @@ public final class RecipeGraphDumper implements DatasetDumper {
             JsonObject metadata = new JsonObject();
             metadata.addProperty("dump_timestamp", runTimestamp);
             metadata.addProperty("minecraft_version", "1.21.1");
-            metadata.addProperty("recipe_graph_schema", 1);
+            metadata.addProperty("recipe_graph_schema", SCHEMA_VERSION);
             root.add("packmaster_meta", metadata);
 
             AtomicFileWriter.write(outputDir.resolve("recipe_graph.json"), StableJson.toStableJson(root, pretty));

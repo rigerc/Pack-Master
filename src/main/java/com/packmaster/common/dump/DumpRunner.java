@@ -164,10 +164,21 @@ public class DumpRunner {
         // Run main-thread-only dumpers sequentially. If we were called from a worker
         // thread (e.g. the command-async path), hop onto the server thread for each
         // one; if we're already on the server thread, just run them inline.
+        //
+        // Only the data capture happens on the server thread: their file writes are
+        // buffered and flushed from this thread afterwards. Writing thousands of
+        // fsynced files inside one server task (recipes: ~8k files) stalls the tick
+        // long enough for the server watchdog to kill the server.
         for (DatasetDumper dumper : mainThreadDumpers) {
             Path datasetDir = datasetsDir.resolve(dumper.getDatasetId());
-            results.add(runOnServerThread(server, () ->
-                    runDumper(dumper, datasetDir, request, server, pretty, dryRun, runTimestamp), datasetDir));
+            AtomicFileWriter.PendingWrites pending = new AtomicFileWriter.PendingWrites();
+            DumpResult captured = runOnServerThread(server, () ->
+                    AtomicFileWriter.collectWrites(pending, () ->
+                            runDumper(dumper, datasetDir, request, server, pretty, dryRun, runTimestamp)),
+                    datasetDir);
+            results.add(captured.getDataset().equals(DISPATCH_FAILED)
+                    ? captured
+                    : flushPendingWrites(captured, pending));
         }
 
         // Write metadata files
@@ -228,7 +239,9 @@ public class DumpRunner {
                 PackMaster.LOGGER.error("Dataset '{}' error: {} ({})", dumper.getDatasetId(), error.getMessage(), error.getExceptionType());
             }
             return result;
-        } catch (Exception e) {
+        } catch (Exception | StackOverflowError e) {
+            // StackOverflowError is caught too: a runaway codec should fail its dataset,
+            // not escape the server task and lose which dataset it was.
             PackMaster.LOGGER.error("Dump failed for dataset '{}'", dumper.getDatasetId(), e);
             return new DumpResult(dumper.getDatasetId(), 0, 0, 1,
                     System.currentTimeMillis() - ds, datasetDir,
@@ -237,6 +250,41 @@ public class DumpRunner {
                             e.getClass().getSimpleName())));
         }
     }
+
+    /**
+     * Writes the files a main-thread dumper buffered, folding any failures into
+     * its result as errors.
+     */
+    private static DumpResult flushPendingWrites(DumpResult result, AtomicFileWriter.PendingWrites pending) {
+        if (pending.size() == 0) {
+            return result;
+        }
+        long start = System.currentTimeMillis();
+        int fileCount = pending.size();
+        Map<Path, IOException> failures = pending.flush();
+        long flushMs = System.currentTimeMillis() - start;
+        PackMaster.LOGGER.info("Wrote {} files for dataset '{}' in {}ms",
+                fileCount - failures.size(), result.getDataset(), flushMs);
+        if (failures.isEmpty()) {
+            return new DumpResult(result.getDataset(), result.getTotalEntries(), result.getWrittenFiles(),
+                    result.getErrors(), result.getDurationMs() + flushMs, result.getOutputPath(),
+                    result.getErrorList());
+        }
+
+        List<DumpResult.DumpError> errors = new ArrayList<>(result.getErrorList());
+        failures.forEach((path, e) -> {
+            PackMaster.LOGGER.error("Dataset '{}' failed to write {}: {}", result.getDataset(), path, e.toString());
+            errors.add(new DumpResult.DumpError(path.toString(),
+                    "Write failed: " + e.getMessage(), e.getClass().getSimpleName()));
+        });
+        return new DumpResult(result.getDataset(), result.getTotalEntries(),
+                Math.max(0, result.getWrittenFiles() - failures.size()),
+                result.getErrors() + failures.size(), result.getDurationMs() + flushMs,
+                result.getOutputPath(), errors);
+    }
+
+    /** Dataset id of the result {@link #runOnServerThread} returns when dispatch fails. */
+    private static final String DISPATCH_FAILED = "unknown";
 
     /**
      * Run the given work on the server main thread and wait for completion.
@@ -252,8 +300,8 @@ public class DumpRunner {
             return server.submit(work::get).get(5, TimeUnit.MINUTES);
         } catch (Exception e) {
             PackMaster.LOGGER.error("Main-thread dump task failed", e);
-            return new DumpResult("unknown", 0, 0, 1, 0, datasetDir,
-                    List.of(new DumpResult.DumpError("unknown",
+            return new DumpResult(DISPATCH_FAILED, 0, 0, 1, 0, datasetDir,
+                    List.of(new DumpResult.DumpError(DISPATCH_FAILED,
                             "Main-thread dispatch failed: " + e.getMessage(),
                             e.getClass().getSimpleName())));
         }

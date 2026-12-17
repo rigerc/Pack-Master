@@ -1,7 +1,9 @@
 package com.packmaster.forge.dumper.misc;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.serialization.JsonOps;
 import com.packmaster.PackMaster;
 import com.packmaster.common.dump.DatasetDumper;
 import com.packmaster.common.dump.DumpFilter;
@@ -13,7 +15,10 @@ import com.packmaster.common.util.StableJson;
 import net.minecraft.advancements.Advancement;
 import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.advancements.AdvancementRewards;
+import net.minecraft.advancements.Criterion;
 import net.minecraft.advancements.DisplayInfo;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.ServerAdvancementManager;
@@ -25,7 +30,8 @@ import java.util.*;
 public final class AdvancementDumper implements DatasetDumper {
     @Override public String getDatasetId() { return "advancements"; }
     @Override public String getDescription() {
-        return "All registered advancements with criteria, requirements, rewards, and display information.";
+        return "All registered advancements with criteria (trigger and conditions), requirements, rewards, "
+                + "and display information.";
     }
     @Override public List<String> getSupportedFilters() { return List.of("namespace", "path_contains"); }
     @Override public boolean requiresWorldContext() { return true; }
@@ -42,6 +48,9 @@ public final class AdvancementDumper implements DatasetDumper {
         }
 
         ServerAdvancementManager manager = server.getAdvancements();
+        // RegistryOps so registry-backed values in trigger conditions (items, entities,
+        // biomes, structures...) encode as ids, exactly as in datapack JSON.
+        RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
         List<AdvancementHolder> holders = new ArrayList<>(manager.getAllAdvancements());
         holders.sort(Comparator.comparing(holder -> holder.id().toString()));
 
@@ -63,6 +72,10 @@ public final class AdvancementDumper implements DatasetDumper {
             indexEntry.addProperty("id", id.toString());
             indexEntry.addProperty("namespace", id.getNamespace());
             indexEntry.addProperty("criteria_count", holder.value().criteria().size());
+            JsonArray triggers = new JsonArray();
+            holder.value().criteria().values().stream().map(AdvancementDumper::triggerId)
+                    .distinct().sorted().forEach(triggers::add);
+            indexEntry.add("triggers", triggers);
 
             if (dryRun) {
                 indexEntries.add(indexEntry);
@@ -70,7 +83,7 @@ public final class AdvancementDumper implements DatasetDumper {
             }
 
             try {
-                JsonObject json = serialize(holder, children.getOrDefault(id, List.of()), runTimestamp);
+                JsonObject json = serialize(holder, children.getOrDefault(id, List.of()), ops, runTimestamp);
                 Path file = outputDir.resolve(PathSanitizer.sanitize(id.getNamespace()))
                         .resolve(PathSanitizer.sanitize(id.getPath()) + ".json");
                 AtomicFileWriter.write(file, StableJson.toStableJson(json, pretty));
@@ -113,7 +126,7 @@ public final class AdvancementDumper implements DatasetDumper {
     }
 
     private static JsonObject serialize(AdvancementHolder holder, List<ResourceLocation> children,
-                                        String runTimestamp) {
+                                        RegistryOps<JsonElement> ops, String runTimestamp) {
         ResourceLocation id = holder.id();
         Advancement advancement = holder.value();
         JsonObject json = new JsonObject();
@@ -127,11 +140,8 @@ public final class AdvancementDumper implements DatasetDumper {
         advancement.display().ifPresent(display -> addDisplay(json, display));
 
         JsonObject criteria = new JsonObject();
-        advancement.criteria().keySet().stream().sorted().forEach(name -> {
-            JsonObject criterion = new JsonObject();
-            criterion.addProperty("definition_available", true);
-            criteria.add(name, criterion);
-        });
+        new TreeMap<>(advancement.criteria()).forEach((name, criterion) ->
+                criteria.add(name, serializeCriterion(criterion, ops)));
         json.addProperty("criteria_count", advancement.criteria().size());
         json.add("criteria", criteria);
 
@@ -157,6 +167,30 @@ public final class AdvancementDumper implements DatasetDumper {
         meta.addProperty("source", "server_advancement_manager");
         json.add("packmaster_meta", meta);
         return json;
+    }
+
+    /**
+     * A criterion as datapack JSON: {@code {"trigger": id, "conditions": {...}}}. Both keys are
+     * always present; {@code conditions} is empty for triggers without conditions. If the
+     * trigger's codec cannot encode the instance, the trigger id is still written and the
+     * failure is recorded in {@code conditions_error}.
+     */
+    private static JsonObject serializeCriterion(Criterion<?> criterion, RegistryOps<JsonElement> ops) {
+        JsonObject out = new JsonObject();
+        try {
+            JsonElement encoded = Criterion.CODEC.encodeStart(ops, criterion).getOrThrow();
+            if (encoded.isJsonObject()) out = encoded.getAsJsonObject().deepCopy();
+        } catch (RuntimeException | StackOverflowError e) {
+            out.addProperty("conditions_error", String.valueOf(e.getMessage()));
+        }
+        if (!out.has("trigger")) out.addProperty("trigger", triggerId(criterion));
+        if (!out.has("conditions")) out.add("conditions", new JsonObject());
+        return out;
+    }
+
+    private static String triggerId(Criterion<?> criterion) {
+        ResourceLocation id = BuiltInRegistries.TRIGGER_TYPES.getKey(criterion.trigger());
+        return id != null ? id.toString() : criterion.trigger().getClass().getName();
     }
 
     private static void addDisplay(JsonObject json, DisplayInfo display) {

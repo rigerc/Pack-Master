@@ -12,6 +12,7 @@ import com.packmaster.common.util.PathSanitizer;
 import com.packmaster.common.util.StableJson;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -90,6 +91,12 @@ public class WorldgenDumper implements DatasetDumper {
             Registry<?> registry = server.registryAccess().registryOrThrow(
                     (ResourceKey) type.registryKey);
 
+            // RegistryOps makes references to other registry entries (template pools,
+            // configured features, biomes...) encode as their IDs, as in datapack JSON.
+            // Plain JsonOps inlines them, and jigsaw pools that reference each other
+            // then recurse until the stack overflows.
+            RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
+
             List<Map.Entry<ResourceLocation, ?>> sorted = new ArrayList<>();
             registry.entrySet().forEach(entry ->
                     sorted.add(Map.entry(entry.getKey().location(), entry.getValue())));
@@ -121,13 +128,15 @@ public class WorldgenDumper implements DatasetDumper {
                     Codec codec = getCodec();
                     if (codec != null) {
                         try {
-                            var encodeResult = codec.encodeStart(JsonOps.INSTANCE, value);
+                            var encodeResult = codec.encodeStart(ops, value);
                             JsonElement raw = (JsonElement) encodeResult.result().orElse(null);
                             if (raw != null) {
                                 json.add("raw_data", raw);
                             }
                         } catch (Exception e) {
                             json.addProperty("raw_data_error", e.getMessage());
+                        } catch (StackOverflowError e) {
+                            json.addProperty("raw_data_error", "Codec serialization recursed too deeply");
                         }
                     }
 

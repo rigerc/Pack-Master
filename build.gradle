@@ -23,6 +23,8 @@ neoForge {
         client {
             client()
             gameDirectory = file('run')
+            programArgument '--quickPlaySingleplayer'
+            programArgument 'world'
         }
         server {
             server()
@@ -44,6 +46,8 @@ repositories {
     mavenCentral()
     maven { url = 'https://maven.neoforged.net/releases' }
     maven { url = 'https://maven.blamejared.com' }
+    maven { url = 'https://maven.createmod.net' } // Create, Ponder, Flywheel
+    maven { url = 'https://maven.ithundxr.dev/snapshots' } // Registrate
 }
 
 configurations {
@@ -53,6 +57,15 @@ configurations {
 dependencies {
     compileOnly "mezz.jei:jei-1.21.1-neoforge-api:${jei_version}"
     localRuntime "mezz.jei:jei-1.21.1-neoforge:${jei_version}"
+
+    // Smoke-test with Create present in dev runtime
+    // Create's recipe classes are read directly (CreateRecipeExtractor); it stays optional at runtime.
+    compileOnly("com.simibubi.create:create-1.21.1:6.0.10-280:slim") { transitive = false }
+    localRuntime("com.simibubi.create:create-1.21.1:6.0.10-280:slim") { transitive = false }
+    localRuntime("net.createmod.ponder:ponder-neoforge:1.0.82+mc1.21.1")
+    compileOnly("dev.engine-room.flywheel:flywheel-neoforge-api-1.21.1:1.0.6")
+    localRuntime("dev.engine-room.flywheel:flywheel-neoforge-1.21.1:1.0.6")
+    localRuntime("com.tterrag.registrate:Registrate:MC1.21-1.3.0+67")
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'

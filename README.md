@@ -38,6 +38,7 @@ MC-MCP is bundled in this jar and is the only network transport. Its original pr
 - Client/singleplayer: http://127.0.0.1:47860/mcp
 - Dedicated server: http://127.0.0.1:47870/mcp (bearer token generated in config/mcmcp-common.toml)
 - Actions remain disabled by default; configure [features] actions = true to enable the existing MC-MCP action group. actionsCommands separately gates arbitrary command execution.
+- Pack Master tools: `pm_status`, `pm_datasets`, `pm_recipe_graph_summary`, `pm_recipe_producers` / `pm_recipe_consumers` (item, `fluid:<id>` or `#tag`; byproducts separated), `pm_recipe_dependencies` (with hop depths), `pm_cheapest_route` (costed route with crafts, base materials and every machine needed), `pm_production_chains` (cost-ordered, capped branches), `pm_progression_tier` (falls back to route depth when no tiers are configured), `pm_quest_authoring_preview`. Recipe results use the same JSON shape as the `recipe_graph` dataset.
 - Press G or run /ghost gui for the original MC-MCP ghost builder. Its new Pack Master button opens Overview, Recipe Explorer, Progression, and Quest Authoring sections.
 - architect/README.md documents the optional Python environment needed for LLM-backed ghost generation.
 

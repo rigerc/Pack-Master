@@ -11,13 +11,17 @@ import com.packmaster.common.util.ItemStackSerializer;
 import com.packmaster.common.util.PathSanitizer;
 import com.packmaster.common.util.ReflectionHelper;
 import com.packmaster.common.util.StableJson;
+import com.packmaster.common.recipe.RecipeDefinition;
+import com.packmaster.common.recipe.RecipeDefinitionJson;
+import com.packmaster.common.recipe.RecipeOutput;
+import com.packmaster.neoforge.recipe.RecipeGraphRuntimeAdapter;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.*;
 import net.minecraft.core.registries.BuiltInRegistries;
-import com.packmaster.neoforge.compat.ForgeRegistries;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -32,7 +36,8 @@ public class RecipeDumper implements DatasetDumper {
     @Override
     public String getDescription() {
         return "All registered recipes (vanilla + modded). Organized by recipe type, output item, and source mod. " +
-               "Includes result item, shaped patterns, smithing details, and cooking parameters.";
+               "Includes result item, all outputs with chances, fluids, stations, shaped patterns, smithing " +
+               "details, cooking parameters, and the raw recipe JSON from the recipe's own codec.";
     }
 
     @Override
@@ -84,7 +89,8 @@ public class RecipeDumper implements DatasetDumper {
             }
 
             try {
-                JsonObject json = serializeRecipe(recipeId, recipe, registryAccess, runTimestamp);
+                RecipeDefinition normalized = RecipeGraphRuntimeAdapter.convert(holder, registryAccess);
+                JsonObject json = serializeRecipe(recipeId, recipe, normalized, registryAccess, runTimestamp);
                 String content = StableJson.toStableJson(json, pretty);
                 String typeId = getRecipeTypeId(recipe);
                 String safeTypeId = PathSanitizer.sanitize(typeId).replace(':', '_').replace('/', '_');
@@ -103,36 +109,33 @@ public class RecipeDumper implements DatasetDumper {
                 AtomicFileWriter.write(byModPath, content);
                 writtenFiles++;
 
-                // by_output
-                try {
-                    ItemStack output = recipe.getResultItem(registryAccess);
-                    if (!output.isEmpty()) {
-                        ResourceLocation outputId = ForgeRegistries.ITEMS.getKey(output.getItem());
-                        if (outputId != null) {
-                            Path byOutputPath = outputDir.resolve("by_output")
-                                    .resolve(PathSanitizer.sanitize(outputId.getNamespace()))
-                                    .resolve(PathSanitizer.sanitize(outputId.getPath()))
-                                    .resolve(PathSanitizer.sanitize(recipeId.getNamespace())
-                                            + "__" + PathSanitizer.sanitize(recipeId.getPath()) + ".json");
-                            AtomicFileWriter.write(byOutputPath, content);
-                            writtenFiles++;
-                        }
-                    }
-                } catch (Exception ignored) {}
+                // by_output: every item the recipe can produce, chance and secondary outputs included
+                Set<String> outputItems = new TreeSet<>();
+                for (RecipeOutput output : normalized.outputs()) {
+                    if (!output.isFluid()) outputItems.add(output.itemId());
+                }
+                for (String outputItem : outputItems) {
+                    ResourceLocation outputId = ResourceLocation.tryParse(outputItem);
+                    if (outputId == null) continue;
+                    Path byOutputPath = outputDir.resolve("by_output")
+                            .resolve(PathSanitizer.sanitize(outputId.getNamespace()))
+                            .resolve(PathSanitizer.sanitize(outputId.getPath()))
+                            .resolve(PathSanitizer.sanitize(recipeId.getNamespace())
+                                    + "__" + PathSanitizer.sanitize(recipeId.getPath()) + ".json");
+                    AtomicFileWriter.write(byOutputPath, content);
+                    writtenFiles++;
+                }
 
                 // Index entry
                 JsonObject ie = new JsonObject();
                 ie.addProperty("id", recipeId.toString());
                 ie.addProperty("namespace", recipeId.getNamespace());
                 ie.addProperty("type", typeId);
-                try {
-                    ItemStack output = recipe.getResultItem(registryAccess);
-                    if (!output.isEmpty()) {
-                        ResourceLocation oid = ForgeRegistries.ITEMS.getKey(output.getItem());
-                        if (oid != null) ie.addProperty("output_item", oid.toString());
-                        ie.addProperty("output_count", output.getCount());
-                    }
-                } catch (Exception ignored) {}
+                if (!normalized.outputs().isEmpty()) {
+                    RecipeOutput primary = normalized.outputs().get(0);
+                    ie.addProperty("output_item", primary.itemId());
+                    ie.addProperty("output_count", primary.count());
+                }
                 indexEntries.add(ie);
 
             } catch (Exception e) {
@@ -180,7 +183,7 @@ public class RecipeDumper implements DatasetDumper {
         return new DumpResult(getDatasetId(), totalEntries, writtenFiles, errors.size(), duration, outputDir, errors);
     }
 
-    private JsonObject serializeRecipe(ResourceLocation id, Recipe<?> recipe,
+    private JsonObject serializeRecipe(ResourceLocation id, Recipe<?> recipe, RecipeDefinition normalized,
                                        RegistryAccess registryAccess, String runTimestamp) {
         JsonObject json = new JsonObject();
         json.addProperty("id", id.toString());
@@ -271,6 +274,23 @@ public class RecipeDumper implements DatasetDumper {
             }
         } catch (Exception e) {
             json.addProperty("type_data_error", e.getMessage());
+        }
+
+        // Mod-independent view: every output with its chance, fluids, merged counts, stations.
+        JsonObject normalizedJson = RecipeDefinitionJson.serialize(normalized);
+        json.add("outputs", normalizedJson.get("outputs"));
+        json.add("normalized_inputs", normalizedJson.get("inputs"));
+        json.add("stations", normalizedJson.get("stations"));
+        json.add("completeness", normalizedJson.get("completeness"));
+
+        // The recipe exactly as its own codec writes it: the datapack form, whatever the mod.
+        try {
+            JsonElement raw = Recipe.CODEC
+                    .encodeStart(registryAccess.createSerializationContext(JsonOps.INSTANCE), recipe)
+                    .getOrThrow();
+            json.add("raw", raw);
+        } catch (Exception | StackOverflowError e) {
+            json.addProperty("raw_error", String.valueOf(e.getMessage()));
         }
 
         JsonObject meta = new JsonObject();
