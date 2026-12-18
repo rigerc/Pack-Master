@@ -1,0 +1,255 @@
+package com.packmaster.questgen.format.snbt;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Small, dependency-free SNBT reader/writer for FTB Quests data.
+ *
+ * <p>Compounds retain insertion order. Numeric suffixes retain their Java
+ * wrapper type, and typed arrays are represented by their native primitive
+ * array. The parser reports the source offset for malformed input.</p>
+ */
+public final class Snbt {
+    private Snbt() {}
+
+    public static Object parse(String input) {
+        Objects.requireNonNull(input, "input");
+        Parser parser = new Parser(input);
+        Object value = parser.value();
+        parser.whitespace();
+        if (!parser.done()) throw parser.error("Trailing content");
+        return value;
+    }
+
+    public static String write(Object value) {
+        StringBuilder out = new StringBuilder();
+        append(value, out);
+        return out.toString();
+    }
+
+    private static void append(Object value, StringBuilder out) {
+        if (value == null) throw new IllegalArgumentException("SNBT has no null value");
+        if (value instanceof String string) {
+            quote(string, out);
+        } else if (value instanceof Map<?, ?> map) {
+            out.append('{');
+            boolean first = true;
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (!(entry.getKey() instanceof String key)) {
+                    throw new IllegalArgumentException("Compound keys must be strings");
+                }
+                if (!first) out.append(',');
+                first = false;
+                key(key, out);
+                out.append(':');
+                append(entry.getValue(), out);
+            }
+            out.append('}');
+        } else if (value instanceof List<?> list) {
+            out.append('[');
+            for (int i = 0; i < list.size(); i++) {
+                if (i > 0) out.append(',');
+                append(list.get(i), out);
+            }
+            out.append(']');
+        } else if (value instanceof byte[] array) {
+            out.append("[B;");
+            for (int i = 0; i < array.length; i++) {
+                if (i > 0) out.append(',');
+                out.append(array[i]).append('b');
+            }
+            out.append(']');
+        } else if (value instanceof int[] array) {
+            out.append("[I;");
+            for (int i = 0; i < array.length; i++) {
+                if (i > 0) out.append(',');
+                out.append(array[i]);
+            }
+            out.append(']');
+        } else if (value instanceof long[] array) {
+            out.append("[L;");
+            for (int i = 0; i < array.length; i++) {
+                if (i > 0) out.append(',');
+                out.append(array[i]).append('L');
+            }
+            out.append(']');
+        } else if (value instanceof Byte number) {
+            out.append(number).append('b');
+        } else if (value instanceof Short number) {
+            out.append(number).append('s');
+        } else if (value instanceof Long number) {
+            out.append(number).append('L');
+        } else if (value instanceof Float number) {
+            out.append(number).append('f');
+        } else if (value instanceof Double number) {
+            out.append(number).append('d');
+        } else if (value instanceof Number || value instanceof Boolean) {
+            out.append(value);
+        } else {
+            throw new IllegalArgumentException("Unsupported SNBT value: " + value.getClass());
+        }
+    }
+
+    private static void key(String value, StringBuilder out) {
+        if (!value.isEmpty() && value.matches("[A-Za-z0-9._+-]+")) out.append(value);
+        else quote(value, out);
+    }
+
+    private static void quote(String value, StringBuilder out) {
+        out.append('"');
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '"' || c == '\\') out.append('\\');
+            if (c == '\n') out.append("\\n");
+            else if (c == '\r') out.append("\\r");
+            else if (c == '\t') out.append("\\t");
+            else out.append(c);
+        }
+        out.append('"');
+    }
+
+    private static final class Parser {
+        private final String input;
+        private int at;
+
+        private Parser(String input) { this.input = input; }
+        private boolean done() { return at >= input.length(); }
+        private IllegalArgumentException error(String message) {
+            return new IllegalArgumentException(message + " at SNBT offset " + at);
+        }
+        private void whitespace() {
+            while (!done() && Character.isWhitespace(input.charAt(at))) at++;
+        }
+        private boolean take(char c) {
+            whitespace();
+            if (!done() && input.charAt(at) == c) { at++; return true; }
+            return false;
+        }
+        private void expect(char c) {
+            if (!take(c)) throw error("Expected '" + c + "'");
+        }
+        private Object value() {
+            whitespace();
+            if (done()) throw error("Expected a value");
+            return switch (input.charAt(at)) {
+                case '{' -> compound();
+                case '[' -> listOrArray();
+                case '"', '\'' -> string();
+                default -> scalar(token(",]}"));
+            };
+        }
+        private Map<String, Object> compound() {
+            expect('{');
+            Map<String, Object> result = new LinkedHashMap<>();
+            if (take('}')) return result;
+            do {
+                String name = keyToken();
+                expect(':');
+                if (result.putIfAbsent(name, value()) != null) {
+                    throw error("Duplicate compound key '" + name + "'");
+                }
+                if (take('}')) return result;
+                expect(',');
+            } while (true);
+        }
+        private String keyToken() {
+            whitespace();
+            if (!done() && (input.charAt(at) == '"' || input.charAt(at) == '\'')) return string();
+            String key = token(":,}");
+            if (key.isEmpty()) throw error("Expected a compound key");
+            return key;
+        }
+        private Object listOrArray() {
+            expect('[');
+            whitespace();
+            if (at + 1 < input.length()
+                    && (input.charAt(at) == 'B' || input.charAt(at) == 'b'
+                    || input.charAt(at) == 'I' || input.charAt(at) == 'i'
+                    || input.charAt(at) == 'L' || input.charAt(at) == 'l')
+                    && input.charAt(at + 1) == ';') {
+                char type = Character.toUpperCase(input.charAt(at));
+                at += 2;
+                List<Number> values = new ArrayList<>();
+                if (!take(']')) {
+                    do {
+                        Object item = value();
+                        if (!(item instanceof Number number)) throw error("Typed array values must be numeric");
+                        values.add(number);
+                        if (take(']')) break;
+                        expect(',');
+                    } while (true);
+                }
+                if (type == 'B') {
+                    byte[] array = new byte[values.size()];
+                    for (int i = 0; i < array.length; i++) array[i] = values.get(i).byteValue();
+                    return array;
+                }
+                if (type == 'I') {
+                    int[] array = new int[values.size()];
+                    for (int i = 0; i < array.length; i++) array[i] = values.get(i).intValue();
+                    return array;
+                }
+                long[] array = new long[values.size()];
+                for (int i = 0; i < array.length; i++) array[i] = values.get(i).longValue();
+                return array;
+            }
+            List<Object> result = new ArrayList<>();
+            if (take(']')) return result;
+            do {
+                result.add(value());
+                if (take(']')) return result;
+                expect(',');
+            } while (true);
+        }
+        private String string() {
+            char quote = input.charAt(at++);
+            StringBuilder result = new StringBuilder();
+            while (!done()) {
+                char c = input.charAt(at++);
+                if (c == quote) return result.toString();
+                if (c == '\\') {
+                    if (done()) throw error("Unterminated escape");
+                    char escaped = input.charAt(at++);
+                    result.append(switch (escaped) {
+                        case 'n' -> '\n';
+                        case 'r' -> '\r';
+                        case 't' -> '\t';
+                        default -> escaped;
+                    });
+                } else result.append(c);
+            }
+            throw error("Unterminated string");
+        }
+        private String token(String delimiters) {
+            whitespace();
+            int start = at;
+            while (!done() && !Character.isWhitespace(input.charAt(at))
+                    && delimiters.indexOf(input.charAt(at)) < 0) at++;
+            return input.substring(start, at);
+        }
+        private Object scalar(String token) {
+            if (token.isEmpty()) throw error("Expected a scalar");
+            if (token.equals("true")) return (byte) 1;
+            if (token.equals("false")) return (byte) 0;
+            try {
+                char suffix = Character.toLowerCase(token.charAt(token.length() - 1));
+                String number = "bslfd".indexOf(suffix) >= 0
+                        ? token.substring(0, token.length() - 1) : token;
+                return switch ("bslfd".indexOf(suffix) >= 0 ? suffix : 0) {
+                    case 'b' -> Byte.valueOf(number);
+                    case 's' -> Short.valueOf(number);
+                    case 'l' -> Long.valueOf(number);
+                    case 'f' -> Float.valueOf(number);
+                    case 'd' -> Double.valueOf(number);
+                    default -> number.matches("[-+]?\\d+") ? Integer.valueOf(number) : token;
+                };
+            } catch (NumberFormatException ignored) {
+                return token;
+            }
+        }
+    }
+}
