@@ -30,7 +30,6 @@ class PackContextTest {
         Path game = Files.createDirectories(temp.resolve("pack"));
         Files.createDirectories(game.resolve("mods"));
         Path state = Files.createDirectories(temp.resolve("state"));
-        Files.createDirectories(state.resolve("registry.json"));
         Path persisted = Files.writeString(state.resolve("items.json"), "[]");
 
         PackContext context = PackContext.discover(game, state);
