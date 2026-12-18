@@ -203,11 +203,13 @@ Pack Master adapters
 
 - [ ] Java QuestGen2 core under `com.packmaster.questgen`, with no Minecraft imports.
 - [x] Initial pure-Java pack root discovery, validated path configuration, state/game path separation and traversal protection; JSON persistence and full resolution precedence remain outstanding.
-- [ ] Ported jar/mod/evidence scanner and item catalog/obtainability logic.
+- [ ] Complete jar/mod/evidence scanner integration, item catalog and obtainability logic.
 - [ ] Ported classification, family planning, phrasing and deterministic generation.
 - [x] Initial pure-Java SNBT reader/writer with FTB whitespace-separated syntax and focused unit tests.
 - [x] Loss-preserving FTB chapter model with structural validation.
 - [x] Deterministic FTB-compatible signed-safe quest ID allocator.
+- [x] Initial bounded JAR evidence scanner for models, blockstates, recipes, item tags, loot, advancements and English lang keys.
+- [x] Initial NeoForge/Fabric/Quilt mod metadata and namespace ownership scanner.
 - [ ] Full FTB serialization parity, FTB book/group model and fixture corpus.
 - [ ] Ported chapter generation, new chapters, challenges and exploration stages.
 - [ ] Ported repair, audit, check, lint, regroup and relink.
@@ -228,9 +230,11 @@ Implementation is active on `feat/questgen2-java-core`.
 - Added `QuestIdAllocator` matching QuestGen2's MD5 seed/counter strategy and clearing the high bit so IDs remain valid signed Java longs.
 - Added focused tests for FTB-shaped chapter parsing, round trips, unknown-field preservation, duplicate IDs, whitespace-separated syntax, deterministic ID allocation, Prism-style `.minecraft` discovery, and path traversal rejection.
 - Added `PackConfig` defaults/validation and `PackContext` for game-root discovery, state/game path separation, standard FTB/KubeJS paths, and persisted-first dump lookup.
+- Added `EvidenceIndex` and `JarEvidenceScanner`: bounded parallel ZIP/JAR reads, an 8 MiB JSON entry cap, separate model/state/holdable evidence, recipe/tag/loot/advancement extraction, and language-key collection. Bad JARs are reported without discarding other scan results.
+- Added `ModMap` and `ModMapScanner` for NeoForge TOML and Fabric/Quilt JSON metadata, declared mod IDs, asset namespaces, display names, and deterministic namespace ownership.
 
 ### Remaining
 
-Pack configuration JSON persistence and full selection precedence remain outstanding. Jar evidence scanning, item catalog and classification, generation stages, maintenance operations, Boundless export, command/MCP/dataset integration, and full Python parity fixtures also remain outstanding. The new format model is not yet wired into the live Pack Master quest-authoring pipeline. Existing runtime behavior has not been replaced.
+Pack configuration JSON persistence and full selection precedence remain outstanding. The new JAR evidence and mod-map scanners are not yet integrated with runtime item catalogs, KubeJS registrations, or persistent caches. Classification, generation stages, maintenance operations, Boundless export, command/MCP/dataset integration, and full Python parity fixtures also remain outstanding. The new format model is not yet wired into the live Pack Master quest-authoring pipeline. Existing runtime behavior has not been replaced.
 
 No successful Gradle build or test run is claimed yet. Keep the PR draft until implementation and validation gates pass.
