@@ -104,14 +104,11 @@ public final class Snbt {
         out.append('"');
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
-            switch (c) {
-                case '"' -> out.append("\\\"").append('"');
-                case '\\\\' -> out.append("\\\\\\\\");
-                case '\\n' -> out.append("\\\\n");
-                case '\\r' -> out.append("\\\\r");
-                case '\\t' -> out.append("\\\\t");
-                default -> out.append(c);
-            }
+            if (c == '"' || c == '\\') out.append('\\');
+            if (c == '\n') out.append("\\n");
+            else if (c == '\r') out.append("\\r");
+            else if (c == '\t') out.append("\\t");
+            else out.append(c);
         }
         out.append('"');
     }
@@ -147,7 +144,7 @@ public final class Snbt {
             return switch (input.charAt(at)) {
                 case '{' -> compound();
                 case '[' -> listOrArray();
-                case '"' -> string();
+                case '"', '\'' -> string();
                 default -> scalar(token(",]}"));
             };
         }
@@ -172,7 +169,7 @@ public final class Snbt {
         private String keyToken() {
             whitespace();
             if (done()) throw error("Expected a compound key");
-            if (input.charAt(at) == '"') return string();
+            if (input.charAt(at) == '"' || input.charAt(at) == '\'') return string();
 
             // FTB keys may themselves contain colons (for example
             // "theurgy:divination.setting.range:"). The final colon is the
@@ -252,7 +249,7 @@ public final class Snbt {
             StringBuilder result = new StringBuilder();
             while (!done()) {
                 char c = input.charAt(at++);
-                if (c == '"') return result.toString();
+                if (c == quote) return result.toString();
                 if (c == '\\\\') {
                     if (done()) throw error("Unterminated escape");
                     char escaped = input.charAt(at++);
