@@ -41,7 +41,7 @@ class ItemCatalogTest {
         assertFalse(catalog.obtainable("example:debug_card"));
         assertFalse(catalog.obtainable("example:creative_cell"));
         assertFalse(catalog.obtainable("other:tutorial_item"));
-        assertTrue(catalog.obtainable("example:test_tube"));
+        assertTrue(catalog.obtainable("example:blood_test_tube"));
     }
 
     @Test
