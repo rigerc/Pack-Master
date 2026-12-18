@@ -1,5 +1,7 @@
 package com.packmaster.mcp;
 
+import com.packmaster.common.progress.ProgressJob;
+import com.packmaster.common.progress.ProgressRegistry;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.packmaster.common.config.PackMasterConfig;
@@ -74,7 +76,8 @@ public final class PackMasterMcpTools {
 
     public static void register(McpServer mcp, Supplier<MinecraftServer> serverSupplier) {
         mcp.add(new McpServer.Tool("pm_status",
-                "Read-only Pack Master status, dataset availability, and live recipe graph counts.",
+                "Read-only Pack Master status, dataset availability, live recipe graph counts, "
+                        + "and the progress of any running dump or audit (active_jobs) plus the last finished ones (last_jobs).",
                 J.Schema.of().build(), true, a -> {
                     MinecraftServer server = serverSupplier.get();
                     Map<String, Object> result = new HashMap<>();
@@ -82,6 +85,12 @@ public final class PackMasterMcpTools {
                     result.put("minecraft", "1.21.1");
                     result.put("server_available", server != null);
                     result.put("datasets", DatasetRegistry.getDatasetIds().stream().sorted().toList());
+                    // Running and last finished dumps/audits: check before reading packmaster_dumps/,
+                    // since a running dump's newest run folder is still incomplete.
+                    result.put("active_jobs", ProgressRegistry.GLOBAL.active().stream()
+                            .filter(ProgressJob::isRunning).map(ProgressJob::toMap).toList());
+                    result.put("last_jobs", ProgressRegistry.GLOBAL.lastFinished().stream()
+                            .map(ProgressJob::toMap).toList());
                     if (server != null) {
                         Snapshot snapshot = snapshot(serverSupplier);
                         result.put("recipe_count", snapshot.graph().recipesById().size());

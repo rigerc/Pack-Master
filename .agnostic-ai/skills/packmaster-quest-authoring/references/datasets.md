@@ -100,7 +100,8 @@ progression: {assignments: [...], cycles: [[node...]], unclassified_items: [node
 ## mobs/
 `by_mod/<ns>/<path>.json` → `display_name`, `mob_category`, `spawn_egg`,
 `default_loot_table`, `tags`; `packmaster_meta.category` ∈ boss, hostile,
-neutral, peaceful. `categorized/boss/` lists bosses directly.
+neutral, peaceful. To list bosses, read `index.json` and keep entries with
+`category == "boss"` (runs from before 2026-12 also have `categorized/boss/`).
 
 ## loot_tables/
 `index.json` → `entries:[{id, namespace, type, pool_count}]`, types: blocks,

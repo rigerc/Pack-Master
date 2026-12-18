@@ -7,6 +7,8 @@ import com.packmaster.PackMaster;
 import com.packmaster.common.categorize.Categorizer;
 import com.packmaster.common.dump.*;
 import com.packmaster.common.io.AtomicFileWriter;
+import com.packmaster.common.progress.ProgressContext;
+import com.packmaster.common.progress.ProgressJob;
 import com.packmaster.common.util.PathSanitizer;
 import com.packmaster.common.util.StableJson;
 import net.minecraft.resources.ResourceLocation;
@@ -16,10 +18,12 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * Base class for dumpers that export from a Forge registry.
- * Handles by_mod, categorized, uncategorized, and index generation.
+ * Writes each entry once under by_mod/; categories are recorded in index.json
+ * (per entry and as category_summary) rather than as copies under categorized/.
  *
  * @param <T> Registry entry type
  */
@@ -55,98 +59,64 @@ public abstract class AbstractRegistryDumper<T> implements DatasetDumper {
     protected abstract Categorizer<T> getCategorizer();
 
     @Override
+    public int estimatedEntries() {
+        return getEntries().size();
+    }
+
+    /** Below this many entries a dataset is not worth splitting across threads. */
+    private static final int SPLIT_THRESHOLD = 256;
+
+    /** What happened to one registry entry. Index entry and error are both null when filtered out. */
+    private record EntryOutcome(JsonObject indexEntry, DumpResult.DumpError error, int files) {
+        static final EntryOutcome FILTERED = new EntryOutcome(null, null, 0);
+
+        boolean counted() { return this != FILTERED; }
+    }
+
+    @Override
     public DumpResult dump(Path outputDir, DumpFilter filter, MinecraftServer server,
                            boolean pretty, boolean dryRun, String runTimestamp) {
         long startTime = System.currentTimeMillis();
-        List<DumpResult.DumpError> errors = new ArrayList<>();
-        int totalEntries = 0;
-        int writtenFiles = 0;
 
         Map<ResourceLocation, T> entries = getEntries();
         Categorizer<T> categorizer = getCategorizer();
-
-        // Index data
-        JsonArray indexEntries = new JsonArray();
 
         // Sort entries for deterministic output
         List<Map.Entry<ResourceLocation, T>> sorted = entries.entrySet().stream()
                 .sorted(Comparator.comparing(e -> e.getKey().toString()))
                 .collect(Collectors.toList());
 
-        for (Map.Entry<ResourceLocation, T> entry : sorted) {
-            ResourceLocation id = entry.getKey();
-            T value = entry.getValue();
+        // Per-entry progress and cancel checks, when DumpRunner is reporting progress.
+        // Captured here: the step is thread-local and entries may run on other threads.
+        ProgressJob.Step step = ProgressContext.current();
+        if (step != null) step.setTotal(sorted.size());
 
-            // Apply filters
-            if (!filter.matchesResourceLocation(id)) continue;
+        // On the dump pool, large datasets split their entries across its threads
+        // (work stealing balances them against the other datasets). Outcomes land
+        // in an array by position, so the index keeps its sorted order.
+        EntryOutcome[] outcomes = new EntryOutcome[sorted.size()];
+        boolean split = sorted.size() >= SPLIT_THRESHOLD && !isMainThreadOnly() && DumpWorkerThread.current();
+        IntStream indices = IntStream.range(0, sorted.size());
+        (split ? indices.parallel() : indices).forEach(i -> {
+            if (step != null) {
+                step.checkCancelled();
+                step.advance();
+            }
+            Map.Entry<ResourceLocation, T> entry = sorted.get(i);
+            outcomes[i] = dumpEntry(entry.getKey(), entry.getValue(), categorizer, filter,
+                    outputDir, pretty, dryRun, runTimestamp);
+        });
 
-            String category = categorizer != null ? categorizer.categorize(value) : null;
-            if (category != null && !filter.matchesCategory(category)) continue;
-
+        JsonArray indexEntries = new JsonArray();
+        List<DumpResult.DumpError> errors = new ArrayList<>();
+        int totalEntries = 0;
+        int writtenFiles = 0;
+        for (EntryOutcome outcome : outcomes) {
+            if (!outcome.counted()) continue;
             totalEntries++;
-
-            if (dryRun) {
-                // Still build index
-                JsonObject indexEntry = new JsonObject();
-                indexEntry.addProperty("id", id.toString());
-                indexEntry.addProperty("namespace", id.getNamespace());
-                indexEntry.addProperty("path", id.getPath());
-                if (category != null) indexEntry.addProperty("category", category);
-                indexEntries.add(indexEntry);
-                continue;
-            }
-
-            try {
-                JsonObject json = serializeEntry(id, value);
-                // Add packmaster_meta
-                JsonObject meta = new JsonObject();
-                meta.addProperty("dump_timestamp", runTimestamp);
-                meta.addProperty("mc_version", PackIdGenerator.getMinecraftVersion());
-                if (category != null) meta.addProperty("category", category);
-                json.add("packmaster_meta", meta);
-
-                String content = StableJson.toStableJson(json, pretty);
-
-                // Write to by_mod/<namespace>/<path>.json
-                Path byModPath = outputDir.resolve("by_mod")
-                        .resolve(PathSanitizer.sanitize(id.getNamespace()))
-                        .resolve(PathSanitizer.sanitize(id.getPath()) + ".json");
-                AtomicFileWriter.write(byModPath, content);
-                writtenFiles++;
-
-                // Write to categorized/<category>/<namespace>/<path>.json
-                if (category != null) {
-                    Path catDir = category.equals("uncategorized")
-                            ? outputDir.resolve("uncategorized")
-                            : outputDir.resolve("categorized").resolve(category);
-                    Path catPath = catDir
-                            .resolve(PathSanitizer.sanitize(id.getNamespace()))
-                            .resolve(PathSanitizer.sanitize(id.getPath()) + ".json");
-                    AtomicFileWriter.write(catPath, content);
-                    writtenFiles++;
-                }
-
-                // Build index entry
-                JsonObject indexEntry = new JsonObject();
-                indexEntry.addProperty("id", id.toString());
-                indexEntry.addProperty("namespace", id.getNamespace());
-                indexEntry.addProperty("path", id.getPath());
-                if (category != null) indexEntry.addProperty("category", category);
-                indexEntry.addProperty("by_mod_path", outputDir.relativize(byModPath).toString().replace('\\', '/'));
-                indexEntries.add(indexEntry);
-
-            } catch (StackOverflowError soe) {
-                PackMaster.LOGGER.error("StackOverflowError dumping entry: {} (class: {})",
-                        id, value.getClass().getName());
-                errors.add(new DumpResult.DumpError(
-                        id.toString(), "StackOverflowError during serialization",
-                        "StackOverflowError"));
-            } catch (Exception e) {
-                PackMaster.LOGGER.error("Failed to dump entry: {}", id, e);
-                errors.add(new DumpResult.DumpError(
-                        id.toString(), e.getMessage(),
-                        e.getClass().getSimpleName()));
-            }
+            writtenFiles += outcome.files();
+            if (outcome.indexEntry() != null) indexEntries.add(outcome.indexEntry());
+            if (outcome.error() != null) errors.add(outcome.error());
         }
 
         // Write index.json
@@ -170,6 +140,53 @@ public abstract class AbstractRegistryDumper<T> implements DatasetDumper {
         long duration = System.currentTimeMillis() - startTime;
         return new DumpResult(getDatasetId(), totalEntries, writtenFiles,
                 errors.size(), duration, outputDir, errors);
+    }
+
+    /**
+     * Filters, serializes and writes one entry. Runs on any dump thread. The
+     * category is recorded in the entry, its packmaster_meta and index.json; each
+     * entry is written once, under by_mod/.
+     */
+    private EntryOutcome dumpEntry(ResourceLocation id, T value, Categorizer<T> categorizer, DumpFilter filter,
+                                   Path outputDir, boolean pretty, boolean dryRun, String runTimestamp) {
+        if (!filter.matchesResourceLocation(id)) return EntryOutcome.FILTERED;
+        String category = categorizer != null ? categorizer.categorize(value) : null;
+        if (category != null && !filter.matchesCategory(category)) return EntryOutcome.FILTERED;
+
+        JsonObject indexEntry = new JsonObject();
+        indexEntry.addProperty("id", id.toString());
+        indexEntry.addProperty("namespace", id.getNamespace());
+        indexEntry.addProperty("path", id.getPath());
+        if (category != null) indexEntry.addProperty("category", category);
+        if (dryRun) return new EntryOutcome(indexEntry, null, 0);
+
+        try {
+            JsonObject json = serializeEntry(id, value);
+            // Add packmaster_meta
+            JsonObject meta = new JsonObject();
+            meta.addProperty("dump_timestamp", runTimestamp);
+            meta.addProperty("mc_version", PackIdGenerator.getMinecraftVersion());
+            if (category != null) meta.addProperty("category", category);
+            json.add("packmaster_meta", meta);
+
+            // Write to by_mod/<namespace>/<path>.json
+            Path byModPath = outputDir.resolve("by_mod")
+                    .resolve(PathSanitizer.sanitize(id.getNamespace()))
+                    .resolve(PathSanitizer.sanitize(id.getPath()) + ".json");
+            AtomicFileWriter.write(byModPath, StableJson.toStableJson(json, pretty));
+
+            indexEntry.addProperty("by_mod_path", outputDir.relativize(byModPath).toString().replace('\\', '/'));
+            return new EntryOutcome(indexEntry, null, 1);
+        } catch (StackOverflowError soe) {
+            PackMaster.LOGGER.error("StackOverflowError dumping entry: {} (class: {})",
+                    id, value.getClass().getName());
+            return new EntryOutcome(null, new DumpResult.DumpError(
+                    id.toString(), "StackOverflowError during serialization", "StackOverflowError"), 0);
+        } catch (Exception e) {
+            PackMaster.LOGGER.error("Failed to dump entry: {}", id, e);
+            return new EntryOutcome(null, new DumpResult.DumpError(
+                    id.toString(), e.getMessage(), e.getClass().getSimpleName()), 0);
+        }
     }
 
     private void writeIndex(Path outputDir, JsonArray entries, int totalCount,

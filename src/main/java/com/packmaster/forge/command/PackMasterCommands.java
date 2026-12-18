@@ -9,6 +9,7 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.packmaster.PackMaster;
 import com.packmaster.common.config.PackMasterConfig;
 import com.packmaster.common.dump.*;
+import com.packmaster.common.progress.ProgressJob;
 import com.packmaster.common.util.PathSanitizer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandBuildContext;
@@ -33,6 +34,9 @@ public class PackMasterCommands {
 
         // /packmaster dump all [--dry-run]
         root.then(Commands.literal("dump")
+                // /packmaster dump cancel
+                .then(Commands.literal("cancel")
+                        .executes(ctx -> JobCommands.cancel(ctx, ProgressJob.Kind.DUMP)))
                 .then(Commands.literal("all")
                         .executes(ctx -> dumpAll(ctx, false))
                         .then(Commands.literal("--dry-run")
@@ -55,6 +59,10 @@ public class PackMasterCommands {
                                         .executes(ctx -> dumpDatasetWithOutput(ctx))))
                 )
         );
+
+        // /packmaster status
+        root.then(Commands.literal("status")
+                .executes(JobCommands::status));
 
         // /packmaster list datasets
         root.then(Commands.literal("list")
@@ -103,8 +111,14 @@ public class PackMasterCommands {
         CommandSourceStack source = ctx.getSource();
         MinecraftServer server = source.getServer();
 
+        Optional<ProgressJob> started = JobCommands.start(source, ProgressJob.Kind.DUMP,
+                "full dump" + (dryRun ? " (dry run)" : ""));
+        if (started.isEmpty()) return 0;
+        ProgressJob job = started.get();
+
         source.sendSuccess(() -> Component.literal("[Pack Master] Starting full dump" +
-                (dryRun ? " (dry run)" : "") + "...").withStyle(ChatFormatting.GREEN), true);
+                (dryRun ? " (dry run)" : "") + "... (/pm status to follow, /pm dump cancel to stop)")
+                .withStyle(ChatFormatting.GREEN), true);
 
         // Run async to avoid blocking server thread
         CompletableFuture.runAsync(() -> {
@@ -115,12 +129,16 @@ public class PackMasterCommands {
                         .build();
 
                 Path gameDir = server.getServerDirectory();
-                DumpRunner.DumpRunResult result = DumpRunner.execute(request, server, gameDir);
+                DumpRunner.DumpRunResult result = DumpRunner.execute(request, server, gameDir, job);
+                job.complete();
                 sendResult(source, result);
             } catch (Exception e) {
                 PackMaster.LOGGER.error("Dump failed", e);
+                job.fail(e.getMessage());
                 server.execute(() -> source.sendFailure(
                         Component.literal("[Pack Master] Dump failed: " + e.getMessage())));
+            } finally {
+                JobCommands.ensureEnded(job);
             }
         });
 
@@ -185,6 +203,10 @@ public class PackMasterCommands {
             return 0;
         }
 
+        Optional<ProgressJob> started = JobCommands.start(source, ProgressJob.Kind.DUMP, datasetId);
+        if (started.isEmpty()) return 0;
+        ProgressJob job = started.get();
+
         source.sendSuccess(() -> Component.literal("[Pack Master] Dumping '" + datasetId + "'" +
                 (dryRun ? " (dry run)" : "") +
                 (!filter.isEmpty() ? " with filters: " + filter : "") + "...")
@@ -202,12 +224,16 @@ public class PackMasterCommands {
                 }
 
                 Path gameDir = server.getServerDirectory();
-                DumpRunner.DumpRunResult result = DumpRunner.execute(builder.build(), server, gameDir);
+                DumpRunner.DumpRunResult result = DumpRunner.execute(builder.build(), server, gameDir, job);
+                job.complete();
                 sendResult(source, result);
             } catch (Exception e) {
                 PackMaster.LOGGER.error("Dump failed for {}", datasetId, e);
+                job.fail(e.getMessage());
                 server.execute(() -> source.sendFailure(
                         Component.literal("[Pack Master] Dump failed: " + e.getMessage())));
+            } finally {
+                JobCommands.ensureEnded(job);
             }
         });
 
@@ -278,7 +304,20 @@ public class PackMasterCommands {
     private static void sendResult(CommandSourceStack source, DumpRunner.DumpRunResult result) {
         MinecraftServer server = source.getServer();
         server.execute(() -> {
-            if (result.isDryRun()) {
+            if (result.isCancelled()) {
+                source.sendSuccess(() -> Component.literal(
+                        "[Pack Master] Dump cancelled after " + result.getTotalDurationMs() + "ms: "
+                                + result.getResults().size() + " datasets dumped, "
+                                + result.getNotRunDatasets().size() + " not run")
+                        .withStyle(ChatFormatting.YELLOW), true);
+                if (!result.isDryRun()) {
+                    String path = result.getOutputPath().toString();
+                    source.sendSuccess(() -> Component.literal("  Partial output (marked cancelled): " + path)
+                            .withStyle(style -> style.withColor(ChatFormatting.GRAY)
+                                    .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_FILE, path))
+                                    .withInsertion(path)), false);
+                }
+            } else if (result.isDryRun()) {
                 source.sendSuccess(() -> Component.literal(
                         "[Pack Master] Dry run complete: " + result.getTotalEntries() +
                                 " entries across " + result.getResults().size() + " datasets")
