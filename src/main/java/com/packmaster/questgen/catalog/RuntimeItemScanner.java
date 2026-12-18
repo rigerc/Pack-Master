@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 public final class RuntimeItemScanner {
     private static final long MAX_SCRIPT_BYTES = 4L * 1024 * 1024;
     private static final Pattern CREATE = Pattern.compile(
-            "\\\\.create\\\\(\\\\s*['\\\"]([a-z0-9_.:-]+(?:/[a-z0-9_.-]+)*)['\\\"]");
+            "\\.create\\(\\s*['\"]([a-z0-9_.:-]+(?:/[a-z0-9_.-]+)*)['\"]");
 
     private RuntimeItemScanner() {}
 
