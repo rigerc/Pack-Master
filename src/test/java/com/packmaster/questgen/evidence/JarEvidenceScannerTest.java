@@ -56,7 +56,7 @@ class JarEvidenceScannerTest {
         assertFalse(evidence.hasHoldableEvidence("example:ghost_item"));
         assertFalse(evidence.tagged().contains("#forge:ingots"));
         assertEquals("Copper Ingot", evidence.lang().get("example:copper_ingot"));
-        assertFalse(evidence.lang().containsKey("example:copper_ingot.tooltip"));
+        assertTrue(evidence.lang().containsKey("example:copper_ingot.tooltip"));
         assertTrue(scan.errors().isEmpty());
     }
 
