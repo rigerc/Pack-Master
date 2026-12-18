@@ -3,11 +3,13 @@ package com.packmaster.questgen.evidence;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.packmaster.questgen.config.PackContext;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -111,6 +113,20 @@ public final class JarEvidenceScanner {
         tagged.removeIf(id -> id.startsWith("#"));
         return new ScanResult(new EvidenceIndex(model, state, result, ingredient,
                 tagged, loot, advance, lang), errors, jars.size());
+    }
+
+    /** Scans every mod JAR plus the explicitly resolved vanilla client JAR. */
+    public static ScanResult scanPack(PackContext pack, int parallelism) throws IOException {
+        List<Path> jars;
+        try (var files = Files.list(pack.modsDirectory())) {
+            jars = files.filter(Files::isRegularFile)
+                    .filter(path -> path.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".jar"))
+                    .sorted(Comparator.comparing(path -> path.getFileName().toString()))
+                    .toList();
+        }
+        Path vanilla = pack.vanillaJar();
+        if (vanilla != null && Files.isRegularFile(vanilla)) jars = new ArrayList<>(jars) {{ add(vanilla); }};
+        return scan(jars, parallelism);
     }
 
     private static JarResult scanJar(Path path) {
