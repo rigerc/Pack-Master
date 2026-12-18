@@ -4,7 +4,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -89,8 +91,7 @@ public final class ModMapScanner {
             String metadata = null;
             for (String candidate : List.of("META-INF/mods.toml", "META-INF/neoforge.mods.toml")) {
                 if (names.contains(candidate)) {
-                    metadata = new String(zip.getInputStream(zip.getEntry(candidate)).readAllBytes(),
-                            StandardCharsets.UTF_8);
+                    metadata = readText(zip, zip.getEntry(candidate));
                     Matcher ids = MOD_ID.matcher(metadata);
                     while (ids.find()) result.modIds.add(ids.group(1));
                     Matcher display = DISPLAY_NAME.matcher(metadata);
@@ -103,8 +104,7 @@ public final class ModMapScanner {
                 String fabric = names.contains("fabric.mod.json") ? "fabric.mod.json"
                         : names.contains("quilt.mod.json") ? "quilt.mod.json" : null;
                 if (fabric != null) {
-                    JsonElement parsed = JsonParser.parseString(new String(
-                            zip.getInputStream(zip.getEntry(fabric)).readAllBytes(), StandardCharsets.UTF_8));
+                    JsonElement parsed = JsonParser.parseString(readText(zip, zip.getEntry(fabric)));
                     if (parsed.isJsonObject()) {
                         JsonObject root = parsed.getAsJsonObject();
                         JsonObject quilt = root.has("quilt_loader") && root.get("quilt_loader").isJsonObject()
@@ -123,6 +123,23 @@ public final class ModMapScanner {
             result.error = exception.getClass().getSimpleName() + ": " + exception.getMessage();
         }
         return result;
+    }
+
+    private static String readText(ZipFile zip, ZipEntry entry) throws IOException {
+        if (entry == null) throw new IOException("Missing metadata entry");
+        if (entry.getSize() > 1024 * 1024) throw new IOException("Metadata entry exceeds 1 MiB");
+        try (InputStream input = zip.getInputStream(entry);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096];
+            int read;
+            int total = 0;
+            while ((read = input.read(buffer)) != -1) {
+                total += read;
+                if (total > 1024 * 1024) throw new IOException("Metadata entry exceeds 1 MiB");
+                output.write(buffer, 0, read);
+            }
+            return output.toString(StandardCharsets.UTF_8);
+        }
     }
 
     private static String string(JsonElement value) {
