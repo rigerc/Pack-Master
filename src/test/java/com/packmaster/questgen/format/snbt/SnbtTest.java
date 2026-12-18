@@ -16,6 +16,28 @@ class SnbtTest {
     }
 
     @Test
+    void parsesActualFtbWhitespaceSeparatedCompoundsAndLists() {
+        String input = """
+                {
+                    id: 42L
+                    title: "Getting Started"
+                    theurgy:divination.setting.range: 3.0d
+                    dependencies: [ "first" "second" ]
+                    tasks: [
+                        { id: 1L type: "item" count: 3s }
+                    ]
+                    enabled: true
+                }
+                """;
+        Map<?, ?> parsed = (Map<?, ?>) Snbt.parse(input);
+        assertEquals(42L, parsed.get("id"));
+        assertEquals(3.0d, parsed.get("theurgy:divination.setting.range"));
+        assertEquals(List.of("first", "second"), parsed.get("dependencies"));
+        assertEquals(Boolean.TRUE, parsed.get("enabled"));
+        assertEquals("item", ((Map<?, ?>) ((List<?>) parsed.get("tasks")).getFirst()).get("type"));
+    }
+
+    @Test
     void preservesTypedArraysAndNumericSuffixes() {
         Map<?, ?> parsed = (Map<?, ?>) Snbt.parse("{bytes:[B;1b,-2b],ints:[I;1,2],longs:[L;3L],small:4s}");
         assertArrayEquals(new byte[]{1, -2}, (byte[]) parsed.get("bytes"));
@@ -33,7 +55,7 @@ class SnbtTest {
     }
 
     @Test
-    void acceptsBareNamespacedKeysAndSingleQuotedStrings() {
+    void acceptsBareNamespacedKeysAndQuotedStrings() {
         Map<?, ?> parsed = (Map<?, ?>) Snbt.parse("{'quest:id':'mod:item',value:hello}");
         assertEquals("mod:item", parsed.get("quest:id"));
         assertEquals("hello", parsed.get("value"));
