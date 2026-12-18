@@ -226,7 +226,8 @@ Implementation is active on `feat/questgen2-java-core`.
 - Extended `Snbt` to accept FTB's whitespace-separated compounds and lists as well as conventional comma-separated SNBT; namespaced bare keys, typed arrays, numeric suffixes, booleans, quoted strings, and offset-bearing parse errors are covered.
 - Added `FtbChapter`, a loss-preserving view of a chapter file. It retains unknown root/quest/task/reward fields, exposes chapter metadata and quests, appends quests without replacing existing entries, and checks chapter/quest/task/reward ID uniqueness and shape.
 - Added `QuestIdAllocator` matching QuestGen2's MD5 seed/counter strategy and clearing the high bit so IDs remain valid signed Java longs.
-- Added focused tests for FTB-shaped chapter parsing, round trips, unknown-field preservation, duplicate IDs, whitespace-separated syntax, deterministic ID allocation, Prism-style `.minecraft` discovery, and path traversal rejection.\n- Added `PackConfig` defaults/validation and `PackContext` for game-root discovery, state/game path separation, standard FTB/KubeJS paths, and persisted-first dump lookup.
+- Added focused tests for FTB-shaped chapter parsing, round trips, unknown-field preservation, duplicate IDs, whitespace-separated syntax, deterministic ID allocation, Prism-style `.minecraft` discovery, and path traversal rejection.
+- Added `PackConfig` defaults/validation and `PackContext` for game-root discovery, state/game path separation, standard FTB/KubeJS paths, and persisted-first dump lookup.
 
 ### Remaining
 
