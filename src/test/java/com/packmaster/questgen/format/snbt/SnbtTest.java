@@ -25,6 +25,14 @@ class SnbtTest {
     }
 
     @Test
+    void parsesUnsuffixedDecimalAndExponentNumbers() {
+        Map<?, ?> parsed = (Map<?, ?>) Snbt.parse("{ratio:1.25,scale:2e3,explicit:4.5f}");
+        assertEquals(1.25d, parsed.get("ratio"));
+        assertEquals(2000d, parsed.get("scale"));
+        assertEquals(4.5f, parsed.get("explicit"));
+    }
+
+    @Test
     void acceptsBareNamespacedKeysAndSingleQuotedStrings() {
         Map<?, ?> parsed = (Map<?, ?>) Snbt.parse("{'quest:id':'mod:item',value:hello}");
         assertEquals("mod:item", parsed.get("quest:id"));
