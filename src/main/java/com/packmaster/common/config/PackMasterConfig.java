@@ -14,6 +14,7 @@ public class PackMasterConfig {
     public static final ModConfigSpec.BooleanValue INCLUDE_CHECKSUMS;
     public static final ModConfigSpec.IntValue MAX_PARALLELISM;
     public static final ModConfigSpec.BooleanValue DUMP_ON_WORLD_LOAD;
+    public static final ModConfigSpec.BooleanValue DURABLE_WRITES;
 
     // Progress display
     public static final ModConfigSpec.EnumValue<ProgressDisplayMode> PROGRESS_DISPLAY;
@@ -75,6 +76,13 @@ public class PackMasterConfig {
         DUMP_ON_WORLD_LOAD = builder
                 .comment("Automatically dump all data when a world loads")
                 .define("dump_on_world_load", false);
+
+        DURABLE_WRITES = builder
+                .comment("Force every dump file to disk as it is written (temp file, fsync, rename). "
+                        + "Much slower: about 15 ms per file on some disks. When off, dump files are written "
+                        + "without forcing; manifest.json is still forced and written last, and a run without "
+                        + "one is ignored, so a crash mid-run never looks like a finished run.")
+                .define("durable_writes", false);
 
         builder.pop();
 

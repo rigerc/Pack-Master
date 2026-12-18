@@ -46,6 +46,14 @@ public interface DatasetDumper {
     }
 
     /**
+     * @return roughly how many entries this dataset has, or -1 when unknown. The
+     * runner starts the largest datasets first, so small ones fill the gaps at the end.
+     */
+    default int estimatedEntries() {
+        return -1;
+    }
+
+    /**
      * Execute the dump.
      *
      * @param outputDir     The base output directory for this dataset

@@ -15,6 +15,11 @@
 - Added `/pm status`, `/pm dump cancel` and `/pm audit cancel`. A cancelled dump keeps its partial output and marks `manifest.json` with `"cancelled": true` and `datasets_not_run`, skipping checksums and the audit report. Running jobs are cancelled when the server stops.
 - Only one dump (and one audit) can run at a time; a second `/pm dump` is refused while one runs.
 - `pm_status` now reports `active_jobs` and `last_jobs` with each run's progress.
+- Fixed large dumps never finishing: a dataset that ran past 5 minutes was reported as failed while still running, and the forced pool shutdown then broke every later write. Datasets now have no fixed time limit.
+- Much faster dumps: files inside a run are no longer forced to disk one by one (about 15 ms each on some disks); `manifest.json` is forced and now written last, so a run without one is incomplete. `durable_writes = true` restores per-file forcing.
+- Large registry datasets split their entries across the dump pool, main-thread datasets run alongside the worker datasets, and the largest datasets start first. `manifest.json` records `timings`.
+- checksums.json is computed while files are written instead of re-reading the run.
+- **Output change:** registry datasets no longer write `categorized/` and `uncategorized/` copies of each entry. Categories are in `index.json` (per entry and `category_summary`) and in each entry's `packmaster_meta.category`. Diffs ignore those folders in older runs.
 - Added JUnit 5 tests for graph indexing, bounded traversal, cycle detection, tier derivation, declared overrides, and unknown acquisition paths.
 
 ## v1.0.1 - Hardening Release

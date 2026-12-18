@@ -140,33 +140,84 @@ public class DumpRunner {
         if (checksums) job.plan(1);
         job.plan(auditors.size());
 
-        // Execute dumpers
-        List<DumpResult> results = Collections.synchronizedList(new ArrayList<>());
+        // Execute dumpers. Writes under the run folder take AtomicFileWriter's fast
+        // path (no fsync per file unless durable_writes) and are hashed for
+        // checksums.json as they are written.
+        boolean durable = PackMasterConfig.DURABLE_WRITES.get();
+        AtomicFileWriter.RunScope runScope = dryRun ? null : AtomicFileWriter.openRun(runDir, durable, checksums);
         int parallelism = PackMasterConfig.MAX_PARALLELISM.get();
-
-        if (parallelism > 1 && parallelDumpers.size() > 1) {
-            ExecutorService executor = Executors.newFixedThreadPool(
-                    Math.min(parallelism, parallelDumpers.size()),
-                    r -> {
-                        Thread t = new Thread(r, "PackMasterDump");
-                        t.setDaemon(true);
-                        return t;
-                    });
+        long datasetsStart = System.currentTimeMillis();
+        List<DumpResult> parallelResults = new ArrayList<>();
+        List<DumpResult> mainResults = new ArrayList<>();
+        try {
+            // Worker datasets run on a work-stealing pool. Registry datasets split
+            // their entries across the same pool (see AbstractRegistryDumper), so a
+            // 20k-entry dataset no longer runs on one thread while the others idle.
+            // The largest datasets are submitted first.
+            ForkJoinPool pool = parallelism > 1 && !parallelDumpers.isEmpty()
+                    ? new ForkJoinPool(parallelism, DumpWorkerThread::new, null, false)
+                    : null;
             try {
-                List<Future<DumpResult>> futures = new ArrayList<>();
-                for (DatasetDumper dumper : parallelDumpers) {
-                    Path datasetDir = datasetsDir.resolve(dumper.getDatasetId());
-                    futures.add(executor.submit(() -> runDumper(dumper, datasetDir, request, server, pretty, dryRun, runTimestamp, job)));
+                Map<DatasetDumper, Future<DumpResult>> futures = new IdentityHashMap<>();
+                if (pool != null) {
+                    List<DatasetDumper> bySize = new ArrayList<>(parallelDumpers);
+                    bySize.sort(Comparator.comparingInt(DumpRunner::estimatedSize).reversed());
+                    for (DatasetDumper dumper : bySize) {
+                        Path datasetDir = datasetsDir.resolve(dumper.getDatasetId());
+                        futures.put(dumper, pool.submit(() ->
+                                runDumper(dumper, datasetDir, request, server, pretty, dryRun, runTimestamp, job)));
+                    }
+                } else {
+                    for (DatasetDumper dumper : parallelDumpers) {
+                        Path datasetDir = datasetsDir.resolve(dumper.getDatasetId());
+                        addResult(parallelResults, notRunDatasets, dumper.getDatasetId(),
+                                runDumper(dumper, datasetDir, request, server, pretty, dryRun, runTimestamp, job));
+                    }
                 }
+
+                // Main-thread datasets run while the pool works, rather than after it.
+                // Only their data capture happens on the server thread: their file
+                // writes are buffered and flushed from this thread afterwards, so the
+                // server tick is never held up by disk I/O.
+                for (DatasetDumper dumper : mainThreadDumpers) {
+                    if (job.isCancelRequested()) {
+                        notRunDatasets.add(dumper.getDatasetId());
+                        continue;
+                    }
+                    Path datasetDir = datasetsDir.resolve(dumper.getDatasetId());
+                    AtomicFileWriter.PendingWrites pending = new AtomicFileWriter.PendingWrites();
+                    DumpResult captured = runOnServerThread(server, () ->
+                            AtomicFileWriter.collectWrites(pending, () ->
+                                    runDumper(dumper, datasetDir, request, server, pretty, dryRun, runTimestamp, job)),
+                            datasetDir);
+                    if (captured == null) {
+                        notRunDatasets.add(dumper.getDatasetId());
+                        continue;
+                    }
+                    if (captured.getDataset().equals(DISPATCH_FAILED) || dryRun) {
+                        mainResults.add(captured);
+                        continue;
+                    }
+                    ProgressJob.Step writing = job.begin(dumper.getDatasetId() + " (writing)");
+                    try {
+                        mainResults.add(flushPendingWrites(captured, pending, writing));
+                    } finally {
+                        writing.finish();
+                    }
+                }
+
+                // Collect worker results in registry order, so output stays deterministic.
                 // No time limit per dataset: a large pack legitimately takes longer than
                 // any fixed limit, and /pm dump cancel stops a run that goes wrong.
-                for (int i = 0; i < futures.size(); i++) {
-                    String datasetId = parallelDumpers.get(i).getDatasetId();
+                for (DatasetDumper dumper : parallelDumpers) {
+                    Future<DumpResult> future = futures.get(dumper);
+                    if (future == null) continue;
+                    String datasetId = dumper.getDatasetId();
                     try {
-                        addResult(results, notRunDatasets, datasetId, futures.get(i).get());
+                        addResult(parallelResults, notRunDatasets, datasetId, future.get());
                     } catch (Exception e) {
                         PackMaster.LOGGER.error("Dump task failed for dataset '{}'", datasetId, e);
-                        results.add(new DumpResult(datasetId, 0, 0, 1, 0,
+                        parallelResults.add(new DumpResult(datasetId, 0, 0, 1, 0,
                                 datasetsDir.resolve(datasetId),
                                 List.of(new DumpResult.DumpError(datasetId,
                                         "Dump task failed: " + e.getMessage(),
@@ -177,112 +228,104 @@ public class DumpRunner {
                 // Never shutdownNow(): interrupting a dumper mid-write closes its file
                 // channel, and every write after that fails. Every task has finished
                 // by now anyway, because each future was waited on above.
-                executor.shutdown();
+                if (pool != null) pool.shutdown();
             }
-        } else {
-            for (DatasetDumper dumper : parallelDumpers) {
-                Path datasetDir = datasetsDir.resolve(dumper.getDatasetId());
-                addResult(results, notRunDatasets, dumper.getDatasetId(),
-                        runDumper(dumper, datasetDir, request, server, pretty, dryRun, runTimestamp, job));
-            }
+        } catch (RuntimeException e) {
+            if (runScope != null) runScope.close();
+            throw e;
         }
+        long datasetsMs = System.currentTimeMillis() - datasetsStart;
 
-        // Run main-thread-only dumpers sequentially. If we were called from a worker
-        // thread (e.g. the command-async path), hop onto the server thread for each
-        // one; if we're already on the server thread, just run them inline.
-        //
-        // Only the data capture happens on the server thread: their file writes are
-        // buffered and flushed from this thread afterwards. Writing thousands of
-        // fsynced files inside one server task (recipes: ~8k files) stalls the tick
-        // long enough for the server watchdog to kill the server.
-        for (DatasetDumper dumper : mainThreadDumpers) {
-            if (job.isCancelRequested()) {
-                notRunDatasets.add(dumper.getDatasetId());
-                continue;
-            }
-            Path datasetDir = datasetsDir.resolve(dumper.getDatasetId());
-            AtomicFileWriter.PendingWrites pending = new AtomicFileWriter.PendingWrites();
-            DumpResult captured = runOnServerThread(server, () ->
-                    AtomicFileWriter.collectWrites(pending, () ->
-                            runDumper(dumper, datasetDir, request, server, pretty, dryRun, runTimestamp, job)),
-                    datasetDir);
-            if (captured == null) {
-                notRunDatasets.add(dumper.getDatasetId());
-                continue;
-            }
-            if (captured.getDataset().equals(DISPATCH_FAILED) || dryRun) {
-                results.add(captured);
-                continue;
-            }
-            ProgressJob.Step writing = job.begin(dumper.getDatasetId() + " (writing)");
-            try {
-                results.add(flushPendingWrites(captured, pending, writing));
-            } finally {
-                writing.finish();
-            }
-        }
-
+        List<DumpResult> results = new ArrayList<>(parallelResults);
+        results.addAll(mainResults);
         boolean cancelled = job.isCancelRequested();
 
-        // Write metadata files. A cancelled run still gets them, so the partial
-        // run folder says what it holds and that it is incomplete.
+        // Metadata, then checksums and the audit report, then manifest.json last:
+        // the manifest marks a finished run, so a run cut short has none. A cancelled
+        // run still gets one (marked cancelled), so its partial folder says what it holds.
         if (!dryRun) {
-            ProgressJob.Step metadata = job.begin("metadata");
             try {
-                writeManifest(runDir, packId, runId, runTimestamp, results, request, pretty,
-                        cancelled, notRunDatasets);
-                writeModlist(runDir, pretty);
-                writeTopLevelIndex(runDir, packId, runTimestamp, results, pretty);
-                writeReadme(runDir, packId, runId);
-            } catch (IOException e) {
-                PackMaster.LOGGER.error("Failed to write metadata files", e);
-            } finally {
-                metadata.finish();
-            }
-
-            if (checksums && !cancelled) {
-                ProgressJob.Step step = job.begin("checksums");
+                ProgressJob.Step metadata = job.begin("metadata");
                 try {
-                    writeChecksums(runDir, pretty, step);
+                    writeModlist(runDir, pretty);
+                    writeTopLevelIndex(runDir, packId, runTimestamp, results, pretty);
+                    writeReadme(runDir, packId, runId);
                 } catch (IOException e) {
-                    PackMaster.LOGGER.error("Failed to write checksums", e);
+                    PackMaster.LOGGER.error("Failed to write metadata files", e);
                 } finally {
-                    step.finish();
+                    metadata.finish();
                 }
-            }
 
-            // Optionally include audit report in dump output
-            if (!auditors.isEmpty() && !job.isCancelRequested()) {
-                try {
-                    String version = AuditCommands.getModVersion();
-                    AuditEngine engine = new AuditEngine(version, auditors);
-                    AuditResult auditResult = engine.runAll(gameDir, job);
-                    if (!job.isCancelRequested()) {
-                        AuditReport.writeIntoDumpRun(auditResult, runDir);
-                        PackMaster.LOGGER.info("Audit report included in dump: {} errors, {} warnings",
-                            auditResult.totalErrors(), auditResult.totalWarnings());
+                if (checksums && !cancelled) {
+                    ProgressJob.Step step = job.begin("checksums");
+                    try {
+                        // Hashed as each file was written; nothing is read back from disk.
+                        writeChecksums(runDir, pretty, runScope.checksums());
+                    } catch (IOException e) {
+                        PackMaster.LOGGER.error("Failed to write checksums", e);
+                    } finally {
+                        step.finish();
                     }
-                } catch (Exception e) {
-                    PackMaster.LOGGER.error("Failed to include audit report in dump", e);
                 }
+
+                // Optionally include audit report in dump output
+                if (!auditors.isEmpty() && !job.isCancelRequested()) {
+                    try {
+                        String version = AuditCommands.getModVersion();
+                        AuditEngine engine = new AuditEngine(version, auditors);
+                        AuditResult auditResult = engine.runAll(gameDir, job);
+                        if (!job.isCancelRequested()) {
+                            AuditReport.writeIntoDumpRun(auditResult, runDir);
+                            PackMaster.LOGGER.info("Audit report included in dump: {} errors, {} warnings",
+                                auditResult.totalErrors(), auditResult.totalWarnings());
+                        }
+                    } catch (Exception e) {
+                        PackMaster.LOGGER.error("Failed to include audit report in dump", e);
+                    }
+                }
+
+                // A cancel that arrives during checksums or the audit leaves every dataset
+                // written: the run is complete, only checksums.json or the audit report is missing.
+                if (!cancelled && job.isCancelRequested()) {
+                    PackMaster.LOGGER.warn("Dump cancelled after all datasets were written; checksums.json or the audit report may be missing");
+                }
+
+                try {
+                    JsonObject timings = new JsonObject();
+                    timings.addProperty("datasets_ms", datasetsMs);
+                    timings.addProperty("total_ms", System.currentTimeMillis() - startTime);
+                    timings.addProperty("parallelism", parallelism);
+                    timings.addProperty("durable_writes", durable);
+                    writeManifest(runDir, packId, runId, runTimestamp, results, request, pretty,
+                            cancelled, notRunDatasets, timings);
+                } catch (IOException e) {
+                    PackMaster.LOGGER.error("Failed to write manifest.json; this run will not be listed", e);
+                }
+            } finally {
+                runScope.close();
             }
         }
 
-        // A cancel that arrives during checksums or the audit leaves every dataset
-        // written: the run is complete, only checksums.json or the audit report is missing.
-        if (!cancelled && job.isCancelRequested()) {
-            PackMaster.LOGGER.warn("Dump cancelled after all datasets were written; checksums.json or the audit report may be missing");
-        }
         long totalDuration = System.currentTimeMillis() - startTime;
         if (cancelled) {
             PackMaster.LOGGER.warn("Dump run cancelled after {}ms ({} datasets not run). Partial output: {}",
                     totalDuration, notRunDatasets.size(), runDir);
         } else {
-            PackMaster.LOGGER.info("Dump run complete in {}ms. Path: {}", totalDuration, runDir);
+            PackMaster.LOGGER.info("Dump run complete in {}ms (datasets {}ms, parallelism {}). Path: {}",
+                    totalDuration, datasetsMs, parallelism, runDir);
         }
 
         return new DumpRunResult(runDir, packId, runId, results, skippedDatasets, totalDuration, dryRun,
                 cancelled, List.copyOf(notRunDatasets));
+    }
+
+    /** Registry size for largest-first scheduling; unknown sizes go last. */
+    private static int estimatedSize(DatasetDumper dumper) {
+        try {
+            return dumper.estimatedEntries();
+        } catch (RuntimeException e) {
+            return -1;
+        }
     }
 
     /** Adds a dumper's result, or records it as not run when it never started (cancelled first). */
@@ -425,7 +468,8 @@ public class DumpRunner {
     private static void writeManifest(Path runDir, String packId, String runId,
                                        String timestamp, List<DumpResult> results,
                                        DumpRequest request, boolean pretty,
-                                       boolean cancelled, List<String> notRunDatasets) throws IOException {
+                                       boolean cancelled, List<String> notRunDatasets,
+                                       JsonObject timings) throws IOException {
         JsonObject manifest = new JsonObject();
         manifest.addProperty("pack_id", packId);
         manifest.addProperty("run_id", runId);
@@ -466,8 +510,10 @@ public class DumpRunner {
         manifest.add("datasets", datasetsArr);
 
         manifest.addProperty("mod_count", PackIdGenerator.getModList().size());
+        manifest.add("timings", timings);
 
-        AtomicFileWriter.write(runDir.resolve("manifest.json"),
+        // Forced to disk even when the rest of the run is not: it marks a finished run.
+        AtomicFileWriter.writeDurable(runDir.resolve("manifest.json"),
                 StableJson.toStableJson(manifest, pretty));
     }
 
@@ -519,35 +565,9 @@ public class DumpRunner {
                 StableJson.toStableJson(index, pretty));
     }
 
-    private static void writeChecksums(Path runDir, boolean pretty, ProgressJob.Step step) throws IOException {
-        List<Path> files;
-        try (Stream<Path> walker = Files.walk(runDir)) {
-            files = walker.filter(Files::isRegularFile)
-                .filter(p -> !p.getFileName().toString().equals("checksums.json"))
-                .filter(p -> !p.getFileName().toString().endsWith(".tmp"))
-                .sorted(Comparator.comparing(p -> runDir.relativize(p).toString()))
-                .toList();
-        }
-        step.setTotal(files.size());
-
+    private static void writeChecksums(Path runDir, boolean pretty, Map<String, String> hashes) throws IOException {
         JsonObject checksums = new JsonObject();
-        for (Path p : files) {
-            if (step.isCancelRequested()) {
-                // A partial checksums.json would claim to cover the run; write none.
-                PackMaster.LOGGER.warn("Checksums skipped: dump cancelled");
-                return;
-            }
-            step.advance();
-            try {
-                byte[] content = Files.readAllBytes(p);
-                String hash = HashUtil.sha256(content);
-                String relPath = runDir.relativize(p).toString().replace('\\', '/');
-                checksums.addProperty(relPath, hash);
-            } catch (IOException e) {
-                PackMaster.LOGGER.warn("Failed to hash file: {}", p, e);
-            }
-        }
-
+        hashes.forEach(checksums::addProperty);
         AtomicFileWriter.write(runDir.resolve("checksums.json"),
                 StableJson.toStableJson(checksums, pretty));
     }
@@ -564,17 +584,17 @@ public class DumpRunner {
                 easy querying by tools and LLMs.
 
                 Structure:
-                  manifest.json   - Pack info, versions, mod list, dump options, timestamps
+                  manifest.json   - Pack info, versions, dump options, timings; written
+                                    last, so a run without one did not finish
                   index.json      - Top-level summary and pointers to all datasets
                   checksums.json  - SHA-256 hashes of all files for quick diffing
                   modlist.json    - Complete list of installed mods with versions
                   datasets/       - All exported data, organized by dataset type
 
                 Each dataset folder contains:
-                  index.json      - Entry count, file list, minimal metadata
+                  index.json      - Entry count, per-entry id, category and by_mod_path,
+                                    plus category_summary and namespace_summary
                   by_mod/         - Entries organized by source mod namespace
-                  categorized/    - Entries organized by type/category (where applicable)
-                  uncategorized/  - Entries that don't fit any category
                   errors.json     - Any entries that failed to export (if any)
 
                 File Naming:

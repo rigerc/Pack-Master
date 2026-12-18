@@ -136,6 +136,10 @@ public final class DiffEngine {
             // Skip index and error files
             String filename = path.substring(path.lastIndexOf('/') + 1);
             if (filename.equals("index.json") || filename.equals("errors.json")) continue;
+            // categorized/ and uncategorized/ held copies of by_mod/ files (runs before
+            // they were dropped); skip them so each entry counts once and old and new
+            // runs compare cleanly.
+            if (path.contains("/categorized/") || path.contains("/uncategorized/")) continue;
 
             // Dataset filter
             if (datasetFilter != null) {
