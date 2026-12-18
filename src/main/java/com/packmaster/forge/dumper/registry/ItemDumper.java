@@ -78,11 +78,13 @@ public class ItemDumper extends AbstractRegistryDumper<Item> {
 
         // Creative mode tab(s) are harder to get in 1.20.1, skip for now
 
-        // Tags
+        // Tags (sorted, so output does not depend on tag iteration order)
         JsonArray tags = new JsonArray();
         try {
             ItemStack stack = new ItemStack(item);
-            stack.getTags().forEach(tag -> tags.add(tag.location().toString()));
+            TreeSet<String> tagIds = new TreeSet<>();
+            stack.getTags().forEach(tag -> tagIds.add(tag.location().toString()));
+            tagIds.forEach(tags::add);
         } catch (Exception ignored) {}
         if (tags.size() > 0) {
             json.add("tags", tags);

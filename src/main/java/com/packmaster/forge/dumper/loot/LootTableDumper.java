@@ -114,9 +114,6 @@ public class LootTableDumper implements DatasetDumper {
                             "Full loot table serialization unavailable. Only metadata captured.");
                 }
 
-                JsonObject meta = new JsonObject();
-                meta.addProperty("dump_timestamp", runTimestamp);
-                json.add("packmaster_meta", meta);
 
                 String content = StableJson.toStableJson(json, pretty);
 

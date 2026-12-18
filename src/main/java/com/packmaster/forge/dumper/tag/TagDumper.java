@@ -115,7 +115,6 @@ public class TagDumper<T> implements DatasetDumper {
                 json.add("members", membersArr);
 
                 JsonObject meta = new JsonObject();
-                meta.addProperty("dump_timestamp", runTimestamp);
                 meta.addProperty("mc_version", PackIdGenerator.getMinecraftVersion());
                 json.add("packmaster_meta", meta);
 

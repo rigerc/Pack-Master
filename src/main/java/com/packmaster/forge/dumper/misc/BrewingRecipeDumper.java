@@ -132,9 +132,6 @@ public class BrewingRecipeDumper implements DatasetDumper {
                 root.add("potion_mixes", potionMixes);
                 root.add("container_mixes", containerMixes);
 
-                JsonObject meta = new JsonObject();
-                meta.addProperty("dump_timestamp", runTimestamp);
-                root.add("packmaster_meta", meta);
 
                 AtomicFileWriter.write(outputDir.resolve("brewing_recipes.json"),
                         StableJson.toStableJson(root, pretty));

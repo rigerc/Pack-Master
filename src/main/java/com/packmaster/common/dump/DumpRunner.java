@@ -65,6 +65,17 @@ public class DumpRunner {
                     System.currentTimeMillis() - startTime, request.isDryRun());
         }
 
+        // Refuse a dump that would likely fill the disk before creating anything.
+        if (!request.isDryRun()) {
+            DiskGuard.Requirement req = DiskGuard.check(outputRoot, packId,
+                    PackMasterConfig.MIN_FREE_DISK_MB.get() * 1024L * 1024L);
+            Optional<String> refusal = DiskGuard.refusal(req);
+            if (refusal.isPresent()) {
+                PackMaster.LOGGER.error("Refusing dump: {}", refusal.get());
+                throw new IllegalStateException(refusal.get());
+            }
+        }
+
         Path runDir = outputRoot.resolve(packId).resolve(runId);
         Path datasetsDir = runDir.resolve("datasets");
 
@@ -297,12 +308,26 @@ public class DumpRunner {
                     timings.addProperty("parallelism", parallelism);
                     timings.addProperty("durable_writes", durable);
                     writeManifest(runDir, packId, runId, runTimestamp, results, request, pretty,
-                            cancelled, notRunDatasets, timings);
+                            cancelled, notRunDatasets, timings, runScope.bytesWritten());
                 } catch (IOException e) {
                     PackMaster.LOGGER.error("Failed to write manifest.json; this run will not be listed", e);
                 }
             } finally {
                 runScope.close();
+            }
+        }
+
+        // Delete old runs now that this one is complete. A cancelled or dry run changes nothing.
+        if (!dryRun && !cancelled) {
+            try {
+                RunPruner.Result pruned = RunPruner.prune(outputRoot, packId,
+                        PackMasterConfig.KEEP_RUNS.get(), runDir, false);
+                if (!pruned.deleted().isEmpty()) {
+                    PackMaster.LOGGER.info("Pruned {} old run(s), freed {}: {}",
+                            pruned.deleted().size(), DiskGuard.human(pruned.bytesFreed()), pruned.deleted());
+                }
+            } catch (RuntimeException e) {
+                PackMaster.LOGGER.warn("Pruning old dump runs failed: {}", e.toString());
             }
         }
 
@@ -469,7 +494,7 @@ public class DumpRunner {
                                        String timestamp, List<DumpResult> results,
                                        DumpRequest request, boolean pretty,
                                        boolean cancelled, List<String> notRunDatasets,
-                                       JsonObject timings) throws IOException {
+                                       JsonObject timings, long totalBytes) throws IOException {
         JsonObject manifest = new JsonObject();
         manifest.addProperty("pack_id", packId);
         manifest.addProperty("run_id", runId);
@@ -510,6 +535,7 @@ public class DumpRunner {
         manifest.add("datasets", datasetsArr);
 
         manifest.addProperty("mod_count", PackIdGenerator.getModList().size());
+        manifest.addProperty("total_bytes", totalBytes);
         manifest.add("timings", timings);
 
         // Forced to disk even when the rest of the run is not: it marks a finished run.

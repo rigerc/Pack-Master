@@ -15,6 +15,8 @@ public class PackMasterConfig {
     public static final ModConfigSpec.IntValue MAX_PARALLELISM;
     public static final ModConfigSpec.BooleanValue DUMP_ON_WORLD_LOAD;
     public static final ModConfigSpec.BooleanValue DURABLE_WRITES;
+    public static final ModConfigSpec.IntValue KEEP_RUNS;
+    public static final ModConfigSpec.IntValue MIN_FREE_DISK_MB;
 
     // Progress display
     public static final ModConfigSpec.EnumValue<ProgressDisplayMode> PROGRESS_DISPLAY;
@@ -83,6 +85,17 @@ public class PackMasterConfig {
                         + "without forcing; manifest.json is still forced and written last, and a run without "
                         + "one is ignored, so a crash mid-run never looks like a finished run.")
                 .define("durable_writes", false);
+
+        KEEP_RUNS = builder
+                .comment("How many complete dump runs to keep per pack. After a successful dump the oldest "
+                        + "runs are deleted, and unfinished runs (no manifest, or cancelled) are removed. "
+                        + "A run folder containing a .keep file is never deleted. 0 keeps every run.")
+                .defineInRange("keep_runs", 3, 0, 1000);
+
+        MIN_FREE_DISK_MB = builder
+                .comment("Refuse to start a dump when free disk space is below this many MB or below twice "
+                        + "the last complete run's size, whichever is larger. 0 disables the fixed floor.")
+                .defineInRange("min_free_disk_mb", 1024, 0, 1_000_000);
 
         builder.pop();
 

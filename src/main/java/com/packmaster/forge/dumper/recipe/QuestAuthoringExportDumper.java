@@ -96,7 +96,6 @@ public final class QuestAuthoringExportDumper implements DatasetDumper {
             List.of("quest.schema.json", "objective_types.json", "reward_types.json",
                     "recipe_graph.json", "catalog.json", "validation_report.json").forEach(files::add);
             index.add("files", files);
-            index.addProperty("dump_timestamp", runTimestamp);
             AtomicFileWriter.write(outputDir.resolve("index.json"), StableJson.toStableJson(index, pretty));
         } catch (IOException | RuntimeException exception) {
             PackMaster.LOGGER.error("Failed to create quest-authoring export", exception);
@@ -281,7 +280,6 @@ public final class QuestAuthoringExportDumper implements DatasetDumper {
             tierAssignments.add(entry);
         });
         root.add("progression_tiers", tierAssignments);
-        root.addProperty("dump_timestamp", timestamp);
         return root;
     }
 
@@ -327,7 +325,6 @@ public final class QuestAuthoringExportDumper implements DatasetDumper {
                                                    String timestamp) {
         JsonObject report = new JsonObject();
         report.addProperty("schema_version", 1);
-        report.addProperty("dump_timestamp", timestamp);
         JsonObject summary = new JsonObject();
         summary.addProperty("recipe_count", graph.recipesById().size());
         summary.addProperty("item_count", graph.itemIds().size());

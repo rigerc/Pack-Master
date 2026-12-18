@@ -164,7 +164,6 @@ public abstract class AbstractRegistryDumper<T> implements DatasetDumper {
             JsonObject json = serializeEntry(id, value);
             // Add packmaster_meta
             JsonObject meta = new JsonObject();
-            meta.addProperty("dump_timestamp", runTimestamp);
             meta.addProperty("mc_version", PackIdGenerator.getMinecraftVersion());
             if (category != null) meta.addProperty("category", category);
             json.add("packmaster_meta", meta);

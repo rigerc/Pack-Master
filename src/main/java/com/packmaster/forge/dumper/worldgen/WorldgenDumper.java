@@ -140,9 +140,6 @@ public class WorldgenDumper implements DatasetDumper {
                         }
                     }
 
-                    JsonObject meta = new JsonObject();
-                    meta.addProperty("dump_timestamp", runTimestamp);
-                    json.add("packmaster_meta", meta);
 
                     String content = StableJson.toStableJson(json, pretty);
                     Path filePath = outputDir.resolve(PathSanitizer.sanitize(id.getNamespace()))

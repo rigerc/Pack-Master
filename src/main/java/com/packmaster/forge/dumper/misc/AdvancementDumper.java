@@ -163,7 +163,6 @@ public final class AdvancementDumper implements DatasetDumper {
         }
 
         JsonObject meta = new JsonObject();
-        meta.addProperty("dump_timestamp", runTimestamp);
         meta.addProperty("source", "server_advancement_manager");
         json.add("packmaster_meta", meta);
         return json;

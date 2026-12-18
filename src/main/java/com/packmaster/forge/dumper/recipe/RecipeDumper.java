@@ -293,9 +293,6 @@ public class RecipeDumper implements DatasetDumper {
             json.addProperty("raw_error", String.valueOf(e.getMessage()));
         }
 
-        JsonObject meta = new JsonObject();
-        meta.addProperty("dump_timestamp", runTimestamp);
-        json.add("packmaster_meta", meta);
 
         return json;
     }

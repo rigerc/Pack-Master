@@ -37,6 +37,11 @@ public class PackMasterCommands {
                 // /packmaster dump cancel
                 .then(Commands.literal("cancel")
                         .executes(ctx -> JobCommands.cancel(ctx, ProgressJob.Kind.DUMP)))
+                // /packmaster dump prune [--dry-run]
+                .then(Commands.literal("prune")
+                        .executes(ctx -> pruneRuns(ctx, false))
+                        .then(Commands.literal("--dry-run")
+                                .executes(ctx -> pruneRuns(ctx, true))))
                 .then(Commands.literal("all")
                         .executes(ctx -> dumpAll(ctx, false))
                         .then(Commands.literal("--dry-run")
@@ -142,6 +147,29 @@ public class PackMasterCommands {
             }
         });
 
+        return 1;
+    }
+
+    private static int pruneRuns(CommandContext<CommandSourceStack> ctx, boolean dryRun) {
+        CommandSourceStack source = ctx.getSource();
+        MinecraftServer server = source.getServer();
+        Path outputRoot = server.getServerDirectory().resolve(PackMasterConfig.OUTPUT_ROOT.get());
+        String packId = PackIdGenerator.generate();
+        int keep = PackMasterConfig.KEEP_RUNS.get();
+        if (keep <= 0) {
+            source.sendSuccess(() -> Component.literal(
+                    "[Pack Master] keep_runs is 0, so old runs are kept. Raise it to prune.").withStyle(ChatFormatting.YELLOW), false);
+            return 1;
+        }
+        RunPruner.Result result = RunPruner.prune(outputRoot, packId, keep, null, dryRun);
+        String prefix = dryRun ? "[Pack Master] Dry run: would delete " : "[Pack Master] Deleted ";
+        source.sendSuccess(() -> Component.literal(prefix + result.deleted().size() + " run(s), freeing "
+                        + DiskGuard.human(result.bytesFreed()) + " (" + result.kept().size() + " kept)")
+                .withStyle(dryRun ? ChatFormatting.AQUA : ChatFormatting.GREEN), true);
+        for (Path dir : result.deleted()) {
+            source.sendSuccess(() -> Component.literal("  " + dir.getFileName())
+                    .withStyle(ChatFormatting.GRAY), false);
+        }
         return 1;
     }
 

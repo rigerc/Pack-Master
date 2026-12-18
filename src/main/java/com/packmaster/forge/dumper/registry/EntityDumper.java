@@ -107,12 +107,14 @@ public class EntityDumper extends AbstractRegistryDumper<EntityType<?>> {
             var tagManager = ForgeRegistries.ENTITY_TYPES.tags();
             if (tagManager != null) {
                 JsonArray tags = new JsonArray();
+                TreeSet<String> tagIds = new TreeSet<>();
                 tagManager.getTagNames().forEach(tagKey -> {
                     var tag = tagManager.getTag(tagKey);
                     if (tag != null && tag.contains(entityType)) {
-                        tags.add(tagKey.location().toString());
+                        tagIds.add(tagKey.location().toString());
                     }
                 });
+                tagIds.forEach(tags::add);
                 if (tags.size() > 0) {
                     json.add("tags", tags);
                 }

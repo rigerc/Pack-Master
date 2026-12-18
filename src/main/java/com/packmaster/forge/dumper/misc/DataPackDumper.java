@@ -92,9 +92,6 @@ public class DataPackDumper implements DatasetDumper {
                 }
                 root.add("available_packs", availableArr);
 
-                JsonObject meta = new JsonObject();
-                meta.addProperty("dump_timestamp", runTimestamp);
-                root.add("packmaster_meta", meta);
 
                 AtomicFileWriter.write(outputDir.resolve("data_packs.json"),
                         StableJson.toStableJson(root, pretty));

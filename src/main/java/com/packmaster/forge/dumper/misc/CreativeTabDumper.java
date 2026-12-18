@@ -107,9 +107,6 @@ public class CreativeTabDumper implements DatasetDumper {
                     json.addProperty("items_note", "Could not enumerate tab contents: " + e.getMessage());
                 }
 
-                JsonObject meta = new JsonObject();
-                meta.addProperty("dump_timestamp", runTimestamp);
-                json.add("packmaster_meta", meta);
 
                 String content = StableJson.toStableJson(json, pretty);
                 Path filePath = outputDir.resolve(PathSanitizer.sanitize(id.getNamespace()))

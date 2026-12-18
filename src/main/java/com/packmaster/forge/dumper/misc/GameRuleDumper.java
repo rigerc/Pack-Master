@@ -73,9 +73,6 @@ public class GameRuleDumper implements DatasetDumper {
                 root.addProperty("dataset", getDatasetId());
                 root.addProperty("total_count", totalEntries);
 
-                JsonObject meta = new JsonObject();
-                meta.addProperty("dump_timestamp", runTimestamp);
-                root.add("packmaster_meta", meta);
 
                 root.add("rules", rulesArray);
 

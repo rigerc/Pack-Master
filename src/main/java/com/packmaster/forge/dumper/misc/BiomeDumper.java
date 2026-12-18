@@ -181,9 +181,6 @@ public class BiomeDumper implements DatasetDumper {
                     json.addProperty("raw_data_note", "Codec serialization unavailable for this entry");
                 }
 
-                JsonObject meta = new JsonObject();
-                meta.addProperty("dump_timestamp", runTimestamp);
-                json.add("packmaster_meta", meta);
 
                 String content = StableJson.toStableJson(json, pretty);
 

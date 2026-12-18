@@ -82,6 +82,7 @@ All commands require operator permission level 2. `/pm` is a shorthand alias for
 | `/pm dump <dataset> --id minecraft:diamond_sword` | Dump a single entry |
 | `/pm dump <dataset> --output path/to/dir` | Custom output directory |
 | `/pm dump cancel` | Stop the running dump; files written so far stay, marked cancelled |
+| `/pm dump prune [--dry-run]` | Delete runs beyond `keep_runs` and unfinished runs (keeps `.keep` runs and the newest); a successful dump also prunes automatically |
 | `/pm status` | Show the running dump or audit (progress, time left) and the last finished ones |
 | `/pm list datasets` | List all available datasets |
 | `/pm describe <dataset>` | Show dataset description and filters |
@@ -218,8 +219,8 @@ All commands require operator permission level 2. `/pm` is a shorthand alias for
 packmaster_dumps/
   <pack_id>/                        # Hash of modlist + versions
     <run_id>/                       # Timestamp-based run ID
-      manifest.json                 # Pack metadata, timings, dataset results; written last,
-                                    # so a run folder without one did not finish
+      manifest.json                 # Pack metadata, timestamp, total_bytes, timings, dataset results;
+                                    # written last, so a run folder without one did not finish
       index.json                    # Top-level summary with dataset pointers
       checksums.json                # SHA-256 hashes for all files (for diffing)
       modlist.json                  # Complete installed mod list
@@ -253,6 +254,8 @@ All settings are in `packmaster.toml` (generated in your config directory on fir
 | `include_checksums` | `true` | Generate checksums.json for diffing |
 | `max_parallelism` | CPU/2 | Max threads for parallel dumps (1-64). Dumpers marked main-thread-only always run sequentially on the server thread regardless of this setting |
 | `dump_on_world_load` | `false` | Auto-dump when world loads |
+| `keep_runs` | `3` | Complete runs to keep per pack. After a successful dump, older complete runs and unfinished runs (no `manifest.json` or cancelled) are deleted, except a run folder containing a `.keep` file and the run in progress. `0` keeps every run |
+| `min_free_disk_mb` | `1024` | Refuse to start a dump when free space is below this or below twice the last complete run's size (`total_bytes`), whichever is larger. `0` disables the fixed floor |
 | `durable_writes` | `false` | Force every dump file to disk as it is written. Much slower (about 15 ms a file on some disks). When off, only `manifest.json` is forced, and it is written last |
 
 ### Progress

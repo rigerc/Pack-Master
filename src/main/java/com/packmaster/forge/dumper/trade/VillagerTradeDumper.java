@@ -121,9 +121,6 @@ public class VillagerTradeDumper implements DatasetDumper {
                     }
                     json.add("trades", tradesArr);
 
-                    JsonObject meta = new JsonObject();
-                    meta.addProperty("dump_timestamp", runTimestamp);
-                    json.add("packmaster_meta", meta);
 
                     String content = StableJson.toStableJson(json, pretty);
 
@@ -208,9 +205,6 @@ public class VillagerTradeDumper implements DatasetDumper {
                         }
                         json.add("trades", tradesArr);
 
-                        JsonObject meta = new JsonObject();
-                        meta.addProperty("dump_timestamp", runTimestamp);
-                        json.add("packmaster_meta", meta);
 
                         Path filePath = outputDir.resolve("by_profession")
                                 .resolve("minecraft__wandering_trader")

@@ -117,9 +117,6 @@ public class DataDrivenRegistryDumper<T> implements DatasetDumper {
                     json.addProperty("data_error", "Codec serialization failed: " + e.getMessage());
                 }
 
-                JsonObject meta = new JsonObject();
-                meta.addProperty("dump_timestamp", runTimestamp);
-                json.add("packmaster_meta", meta);
 
                 String content = StableJson.toStableJson(json, pretty);
 

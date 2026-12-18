@@ -73,7 +73,6 @@ public final class PaintingVariantDumper implements DatasetDumper {
                 json.addProperty("blocks_wide", variant.width() / 16);
                 json.addProperty("blocks_tall", variant.height() / 16);
                 JsonObject meta = new JsonObject();
-                meta.addProperty("dump_timestamp", runTimestamp);
                 meta.addProperty("registry_model", "data_driven");
                 json.add("packmaster_meta", meta);
 

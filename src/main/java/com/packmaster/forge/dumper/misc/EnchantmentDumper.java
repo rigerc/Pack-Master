@@ -157,7 +157,6 @@ public final class EnchantmentDumper implements DatasetDumper {
         json.add("incompatible_with", incompatibleJson);
 
         JsonObject meta = new JsonObject();
-        meta.addProperty("dump_timestamp", runTimestamp);
         meta.addProperty("registry_model", "data_driven");
         json.add("packmaster_meta", meta);
         return json;

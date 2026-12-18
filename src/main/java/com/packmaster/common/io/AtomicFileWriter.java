@@ -172,6 +172,7 @@ public final class AtomicFileWriter {
         private final Path root;
         private final boolean durable;
         private final Map<String, String> checksums;
+        private final java.util.concurrent.atomic.AtomicLong bytes = new java.util.concurrent.atomic.AtomicLong();
 
         private RunScope(Path root, boolean durable, boolean collectChecksums) {
             this.root = root;
@@ -180,10 +181,16 @@ public final class AtomicFileWriter {
         }
 
         private void record(Path target, byte[] content) {
+            bytes.addAndGet(content.length);
             if (checksums == null) return;
             String rel = root.relativize(target.toAbsolutePath().normalize()).toString().replace('\\', '/');
             if (rel.equals("checksums.json")) return;
             checksums.put(rel, HashUtil.sha256(content));
+        }
+
+        /** Total bytes written through this run so far. */
+        public long bytesWritten() {
+            return bytes.get();
         }
 
         /**

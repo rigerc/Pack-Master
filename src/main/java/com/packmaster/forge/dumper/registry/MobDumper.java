@@ -100,17 +100,19 @@ public class MobDumper extends AbstractRegistryDumper<EntityType<?>> {
 
         json.addProperty("entity_class", entityType.getClass().getName());
 
-        // Tags
+        // Tags (sorted, so output does not depend on tag iteration order)
         JsonArray tags = new JsonArray();
         try {
             var tagManager = ForgeRegistries.ENTITY_TYPES.tags();
             if (tagManager != null) {
+                TreeSet<String> tagIds = new TreeSet<>();
                 tagManager.getTagNames().forEach(tagKey -> {
                     var tag = tagManager.getTag(tagKey);
                     if (tag.contains(entityType)) {
-                        tags.add(tagKey.location().toString());
+                        tagIds.add(tagKey.location().toString());
                     }
                 });
+                tagIds.forEach(tags::add);
             }
         } catch (Exception ignored) {}
         if (tags.size() > 0) {

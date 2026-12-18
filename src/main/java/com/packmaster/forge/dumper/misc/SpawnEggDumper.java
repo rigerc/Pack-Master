@@ -86,9 +86,6 @@ public class SpawnEggDumper implements DatasetDumper {
                     json.addProperty("display_name", egg.getDefaultInstance().getHoverName().getString());
                 } catch (Exception ignored) {}
 
-                JsonObject meta = new JsonObject();
-                meta.addProperty("dump_timestamp", runTimestamp);
-                json.add("packmaster_meta", meta);
 
                 String content = StableJson.toStableJson(json, pretty);
 

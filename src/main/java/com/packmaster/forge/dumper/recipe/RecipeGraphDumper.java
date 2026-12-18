@@ -144,7 +144,6 @@ public final class RecipeGraphDumper implements DatasetDumper {
             root.add("progression", tierRoot);
 
             JsonObject metadata = new JsonObject();
-            metadata.addProperty("dump_timestamp", runTimestamp);
             metadata.addProperty("minecraft_version", "1.21.1");
             metadata.addProperty("recipe_graph_schema", SCHEMA_VERSION);
             root.add("packmaster_meta", metadata);
