@@ -234,7 +234,7 @@ Pack Master adapters
 - [ ] Ported pack config/path resolution and persistent state.
 - [ ] Ported jar/mod/evidence scanner and item catalog/obtainability logic.
 - [ ] Ported classification, family planning, phrasing and deterministic generation.
-- [ ] Ported SNBT parser/writer and FTB book model.
+- [x] Initial pure-Java SNBT parser/writer (`Snbt`) and focused unit tests added; FTB book model and full parity remain outstanding.
 - [ ] Ported chapter generation, new chapters, challenges and exploration stages.
 - [ ] Ported repair, audit, check, lint, regroup and relink.
 - [ ] FTB and Boundless output adapters.
@@ -243,6 +243,18 @@ Pack Master adapters
 - [ ] Documentation, migration notes, and third-party MIT notice.
 - [ ] Confirmed Java-only runtime for all QuestGen2 features.
 
-## 10. Scope of this planning PR
+## 10. Implementation status
 
-This PR adds the reviewed migration specification only. It does **not** claim that the Python implementation has already been ported, does not remove existing Pack Master code, and does not change runtime behavior. The implementation is intended to follow this plan in the same feature branch after the plan is reviewed.
+Implementation has started on `feat/questgen2-java-core`.
+
+### Completed initial slice
+
+- Added `com.packmaster.questgen.format.snbt.Snbt`, a dependency-free Java 21 parser/writer for compounds, lists, quoted and bare keys, strings, numeric suffixes, unsuffixed decimal/exponent values, and byte/int/long arrays.
+- Added focused JUnit 5 tests for nested FTB-shaped data, typed arrays, numeric types, namespaced keys, escaped text, and malformed/trailing input.
+- Preserved the complete QuestGen2 MIT license in `LICENSE-QUESTGEN2.txt` and recorded upstream provenance in `THIRD_PARTY_NOTICES.md`.
+
+### Not yet implemented
+
+The parser is a foundation, not a completed QuestGen2 port. It has not yet been integrated into the FTB book reader/writer or Pack Master's quest-authoring pipeline. Pack discovery/configuration, jar evidence scanning, catalog and classification, generation stages, maintenance operations, Boundless export, commands, MCP/dataset integration, and golden parity fixtures remain outstanding. The existing Pack Master behavior has not been cut over.
+
+No Gradle build or test run is claimed for this implementation slice. Keep the PR draft until the remaining implementation and validation gates above are met.
