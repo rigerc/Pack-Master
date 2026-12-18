@@ -46,7 +46,7 @@ public final class Snbt {
                 if (!first) out.append(',');
                 first = false;
                 key(name, out);
-                out.append(':');
+                out.append(": ");
                 append(entry.getValue(), out);
             }
             out.append('}');
@@ -171,21 +171,36 @@ public final class Snbt {
             if (done()) throw error("Expected a compound key");
             if (input.charAt(at) == '"' || input.charAt(at) == '\'') return string();
 
-            // FTB keys may themselves contain colons (for example
-            // "theurgy:divination.setting.range:"). The final colon is the
-            // key/value separator; whitespace after it is conventional but
-            // not required.
+            // Namespace colons may be part of a bare key. Prefer a colon
+            // followed by whitespace or a recognizable value start; this
+            // also handles compact standard SNBT such as id:"minecraft:book".
             int start = at;
             int lastColon = -1;
+            int separator = -1;
             while (!done()) {
                 char c = input.charAt(at);
-                if (c == ':') lastColon = at;
+                if (c == ':') {
+                    lastColon = at;
+                    int next = at + 1;
+                    while (next < input.length() && Character.isWhitespace(input.charAt(next))) next++;
+                    if (next >= input.length() || next != at + 1
+                            || input.charAt(next) == '"' || input.charAt(next) == '\''
+                            || input.charAt(next) == '{' || input.charAt(next) == '['
+                            || Character.isDigit(input.charAt(next))
+                            || input.charAt(next) == '+' || input.charAt(next) == '-'
+                            || input.charAt(next) == '.'
+                            || input.startsWith("true", next) || input.startsWith("false", next)) {
+                        separator = at;
+                        break;
+                    }
+                }
                 if (Character.isWhitespace(c) || c == ',' || c == '}' || c == '{') break;
                 at++;
             }
-            if (lastColon < start) throw error("Expected ':' after compound key");
-            String name = input.substring(start, lastColon);
-            at = lastColon;
+            if (separator < start) separator = lastColon;
+            if (separator < start) throw error("Expected ':' after compound key");
+            String name = input.substring(start, separator);
+            at = separator;
             if (name.isEmpty()) throw error("Expected a compound key");
             return name;
         }
