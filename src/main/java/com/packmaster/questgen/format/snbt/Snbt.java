@@ -7,11 +7,11 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Small, dependency-free SNBT reader/writer for FTB Quests data.
+ * Dependency-free reader/writer for the SNBT dialect emitted by FTB Quests.
  *
- * <p>Compounds retain insertion order. Numeric suffixes retain their Java
- * wrapper type, and typed arrays are represented by their native primitive
- * array. The parser reports the source offset for malformed input.</p>
+ * <p>Accepts conventional comma-separated SNBT and FTB's whitespace-separated
+ * compounds/lists. Compound order and numeric suffix types are retained.
+ * Typed NBT arrays use byte[], int[] and long[] respectively.</p>
  */
 public final class Snbt {
     private Snbt() {}
@@ -25,6 +25,7 @@ public final class Snbt {
         return value;
     }
 
+    /** Writes valid comma-separated SNBT; FTB accepts this representation. */
     public static String write(Object value) {
         StringBuilder out = new StringBuilder();
         append(value, out);
@@ -39,12 +40,12 @@ public final class Snbt {
             out.append('{');
             boolean first = true;
             for (Map.Entry<?, ?> entry : map.entrySet()) {
-                if (!(entry.getKey() instanceof String key)) {
+                if (!(entry.getKey() instanceof String name)) {
                     throw new IllegalArgumentException("Compound keys must be strings");
                 }
                 if (!first) out.append(',');
                 first = false;
-                key(key, out);
+                key(name, out);
                 out.append(':');
                 append(entry.getValue(), out);
             }
@@ -95,7 +96,7 @@ public final class Snbt {
     }
 
     private static void key(String value, StringBuilder out) {
-        if (!value.isEmpty() && value.matches("[A-Za-z0-9._+-]+")) out.append(value);
+        if (!value.isEmpty() && value.matches("[A-Za-z0-9._+:-]+")) out.append(value);
         else quote(value, out);
     }
 
@@ -103,11 +104,14 @@ public final class Snbt {
         out.append('"');
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
-            if (c == '"' || c == '\\') out.append('\\');
-            if (c == '\n') out.append("\\n");
-            else if (c == '\r') out.append("\\r");
-            else if (c == '\t') out.append("\\t");
-            else out.append(c);
+            switch (c) {
+                case '"' -> out.append("\\\"").append('"');
+                case '\\\\' -> out.append("\\\\\\\\");
+                case '\\n' -> out.append("\\\\n");
+                case '\\r' -> out.append("\\\\r");
+                case '\\t' -> out.append("\\\\t");
+                default -> out.append(c);
+            }
         }
         out.append('"');
     }
@@ -126,62 +130,88 @@ public final class Snbt {
         }
         private boolean take(char c) {
             whitespace();
-            if (!done() && input.charAt(at) == c) { at++; return true; }
+            if (!done() && input.charAt(at) == c) {
+                at++;
+                return true;
+            }
             return false;
         }
+        private void optionalComma() { take(','); }
         private void expect(char c) {
             if (!take(c)) throw error("Expected '" + c + "'");
         }
+
         private Object value() {
             whitespace();
             if (done()) throw error("Expected a value");
             return switch (input.charAt(at)) {
                 case '{' -> compound();
                 case '[' -> listOrArray();
-                case '"', '\'' -> string();
+                case '"' -> string();
                 default -> scalar(token(",]}"));
             };
         }
+
         private Map<String, Object> compound() {
             expect('{');
             Map<String, Object> result = new LinkedHashMap<>();
-            if (take('}')) return result;
-            do {
+            while (true) {
+                whitespace();
+                optionalComma();
+                whitespace();
+                if (take('}')) return result;
+                if (done()) throw error("Unterminated compound");
                 String name = keyToken();
                 expect(':');
-                if (result.putIfAbsent(name, value()) != null) {
-                    throw error("Duplicate compound key '" + name + "'");
-                }
-                if (take('}')) return result;
-                expect(',');
-            } while (true);
+                Object value = value();
+                if (result.containsKey(name)) throw error("Duplicate compound key '" + name + "'");
+                result.put(name, value);
+            }
         }
+
         private String keyToken() {
             whitespace();
-            if (!done() && (input.charAt(at) == '"' || input.charAt(at) == '\'')) return string();
-            String key = token(":,}");
-            if (key.isEmpty()) throw error("Expected a compound key");
-            return key;
+            if (done()) throw error("Expected a compound key");
+            if (input.charAt(at) == '"') return string();
+
+            // FTB keys may themselves contain colons (for example
+            // "theurgy:divination.setting.range:"). The final colon is the
+            // key/value separator; whitespace after it is conventional but
+            // not required.
+            int start = at;
+            int lastColon = -1;
+            while (!done()) {
+                char c = input.charAt(at);
+                if (c == ':') lastColon = at;
+                if (Character.isWhitespace(c) || c == ',' || c == '}' || c == '{') break;
+                at++;
+            }
+            if (lastColon < start) throw error("Expected ':' after compound key");
+            String name = input.substring(start, lastColon);
+            at = lastColon;
+            if (name.isEmpty()) throw error("Expected a compound key");
+            return name;
         }
+
         private Object listOrArray() {
             expect('[');
             whitespace();
             if (at + 1 < input.length()
-                    && (input.charAt(at) == 'B' || input.charAt(at) == 'b'
-                    || input.charAt(at) == 'I' || input.charAt(at) == 'i'
-                    || input.charAt(at) == 'L' || input.charAt(at) == 'l')
+                    && "BbIiLl".indexOf(input.charAt(at)) >= 0
                     && input.charAt(at + 1) == ';') {
                 char type = Character.toUpperCase(input.charAt(at));
                 at += 2;
                 List<Number> values = new ArrayList<>();
-                if (!take(']')) {
-                    do {
-                        Object item = value();
-                        if (!(item instanceof Number number)) throw error("Typed array values must be numeric");
-                        values.add(number);
-                        if (take(']')) break;
-                        expect(',');
-                    } while (true);
+                while (true) {
+                    whitespace();
+                    optionalComma();
+                    whitespace();
+                    if (take(']')) break;
+                    Object item = value();
+                    if (!(item instanceof Number number)) {
+                        throw error("Typed array values must be numeric");
+                    }
+                    values.add(number);
                 }
                 if (type == 'B') {
                     byte[] array = new byte[values.size()];
@@ -205,44 +235,50 @@ public final class Snbt {
                 for (int i = 0; i < array.length; i++) array[i] = values.get(i).longValue();
                 return array;
             }
+
             List<Object> result = new ArrayList<>();
-            if (take(']')) return result;
-            do {
-                result.add(value());
+            while (true) {
+                whitespace();
+                optionalComma();
+                whitespace();
                 if (take(']')) return result;
-                expect(',');
-            } while (true);
+                if (done()) throw error("Unterminated list");
+                result.add(value());
+            }
         }
+
         private String string() {
-            char quote = input.charAt(at++);
+            expect('"');
             StringBuilder result = new StringBuilder();
             while (!done()) {
                 char c = input.charAt(at++);
-                if (c == quote) return result.toString();
-                if (c == '\\') {
+                if (c == '"') return result.toString();
+                if (c == '\\\\') {
                     if (done()) throw error("Unterminated escape");
                     char escaped = input.charAt(at++);
                     result.append(switch (escaped) {
-                        case 'n' -> '\n';
-                        case 'r' -> '\r';
-                        case 't' -> '\t';
+                        case 'n' -> '\\n';
+                        case 'r' -> '\\r';
+                        case 't' -> '\\t';
                         default -> escaped;
                     });
                 } else result.append(c);
             }
             throw error("Unterminated string");
         }
+
         private String token(String delimiters) {
             whitespace();
             int start = at;
             while (!done() && !Character.isWhitespace(input.charAt(at))
                     && delimiters.indexOf(input.charAt(at)) < 0) at++;
+            if (start == at) throw error("Expected a scalar");
             return input.substring(start, at);
         }
+
         private Object scalar(String token) {
-            if (token.isEmpty()) throw error("Expected a scalar");
-            if (token.equals("true")) return (byte) 1;
-            if (token.equals("false")) return (byte) 0;
+            if (token.equals("true")) return Boolean.TRUE;
+            if (token.equals("false")) return Boolean.FALSE;
             try {
                 char suffix = Character.toLowerCase(token.charAt(token.length() - 1));
                 boolean suffixed = "bslfd".indexOf(suffix) >= 0;
@@ -250,9 +286,7 @@ public final class Snbt {
                 if (!suffixed) {
                     if (number.matches("[-+]?\\d+")) return Integer.valueOf(number);
                     if (number.matches("[-+]?(?:\\d+\\.\\d*|\\d*\\.\\d+)(?:[eE][-+]?\\d+)?")
-                            || number.matches("[-+]?\\d+[eE][-+]?\\d+")) {
-                        return Double.valueOf(number);
-                    }
+                            || number.matches("[-+]?\\d+[eE][-+]?\\d+")) return Double.valueOf(number);
                     return token;
                 }
                 return switch (suffix) {
