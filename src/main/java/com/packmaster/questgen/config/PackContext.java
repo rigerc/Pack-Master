@@ -64,7 +64,8 @@ public record PackContext(Path gameRoot, Path stateRoot, String slug, PackConfig
 
     public Path vanillaJar() {
         if (config.vanillaJar() == null) return null;
-        return gamePath(config.vanillaJar());
+        Path configured = Path.of(config.vanillaJar());
+        return configured.isAbsolute() ? configured.normalize() : gamePath(config.vanillaJar());
     }
 
     /** Prefer persisted state, then the locations used by QuestGen2's KubeJS dump. */
