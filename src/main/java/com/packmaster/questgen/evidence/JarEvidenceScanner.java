@@ -125,7 +125,11 @@ public final class JarEvidenceScanner {
                     .toList();
         }
         Path vanilla = pack.vanillaJar();
-        if (vanilla != null && Files.isRegularFile(vanilla)) jars = new ArrayList<>(jars) {{ add(vanilla); }};
+        if (vanilla != null && Files.isRegularFile(vanilla)) {
+            List<Path> withVanilla = new ArrayList<>(jars);
+            withVanilla.add(vanilla);
+            jars = List.copyOf(withVanilla);
+        }
         return scan(jars, parallelism);
     }
 
