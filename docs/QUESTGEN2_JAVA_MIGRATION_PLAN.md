@@ -202,7 +202,7 @@ Pack Master adapters
 ## 8. Deliverables and acceptance checklist
 
 - [ ] Java QuestGen2 core under `com.packmaster.questgen`, with no Minecraft imports.
-- [ ] Ported pack config/path resolution and persistent state.
+- [x] Initial pure-Java pack root discovery, validated path configuration, state/game path separation and traversal protection; JSON persistence and full resolution precedence remain outstanding.
 - [ ] Ported jar/mod/evidence scanner and item catalog/obtainability logic.
 - [ ] Ported classification, family planning, phrasing and deterministic generation.
 - [x] Initial pure-Java SNBT reader/writer with FTB whitespace-separated syntax and focused unit tests.
@@ -226,10 +226,10 @@ Implementation is active on `feat/questgen2-java-core`.
 - Extended `Snbt` to accept FTB's whitespace-separated compounds and lists as well as conventional comma-separated SNBT; namespaced bare keys, typed arrays, numeric suffixes, booleans, quoted strings, and offset-bearing parse errors are covered.
 - Added `FtbChapter`, a loss-preserving view of a chapter file. It retains unknown root/quest/task/reward fields, exposes chapter metadata and quests, appends quests without replacing existing entries, and checks chapter/quest/task/reward ID uniqueness and shape.
 - Added `QuestIdAllocator` matching QuestGen2's MD5 seed/counter strategy and clearing the high bit so IDs remain valid signed Java longs.
-- Added focused tests for FTB-shaped chapter parsing, round trips, unknown-field preservation, duplicate IDs, whitespace-separated syntax, and deterministic ID allocation.
+- Added focused tests for FTB-shaped chapter parsing, round trips, unknown-field preservation, duplicate IDs, whitespace-separated syntax, deterministic ID allocation, Prism-style `.minecraft` discovery, and path traversal rejection.\n- Added `PackConfig` defaults/validation and `PackContext` for game-root discovery, state/game path separation, standard FTB/KubeJS paths, and persisted-first dump lookup.
 
 ### Remaining
 
-Pack config/path resolution, jar evidence scanning, item catalog and classification, generation stages, maintenance operations, Boundless export, command/MCP/dataset integration, and full Python parity fixtures remain outstanding. The new format model is not yet wired into the live Pack Master quest-authoring pipeline. Existing runtime behavior has not been replaced.
+Pack configuration JSON persistence and full selection precedence remain outstanding. Jar evidence scanning, item catalog and classification, generation stages, maintenance operations, Boundless export, command/MCP/dataset integration, and full Python parity fixtures also remain outstanding. The new format model is not yet wired into the live Pack Master quest-authoring pipeline. Existing runtime behavior has not been replaced.
 
 No successful Gradle build or test run is claimed yet. Keep the PR draft until implementation and validation gates pass.
