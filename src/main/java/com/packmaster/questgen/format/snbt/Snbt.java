@@ -185,12 +185,20 @@ public final class Snbt {
                 }
                 if (type == 'B') {
                     byte[] array = new byte[values.size()];
-                    for (int i = 0; i < array.length; i++) array[i] = values.get(i).byteValue();
+                    for (int i = 0; i < array.length; i++) {
+                        long n = values.get(i).longValue();
+                        if (n < Byte.MIN_VALUE || n > Byte.MAX_VALUE) throw error("Byte array value out of range");
+                        array[i] = (byte) n;
+                    }
                     return array;
                 }
                 if (type == 'I') {
                     int[] array = new int[values.size()];
-                    for (int i = 0; i < array.length; i++) array[i] = values.get(i).intValue();
+                    for (int i = 0; i < array.length; i++) {
+                        long n = values.get(i).longValue();
+                        if (n < Integer.MIN_VALUE || n > Integer.MAX_VALUE) throw error("Int array value out of range");
+                        array[i] = (int) n;
+                    }
                     return array;
                 }
                 long[] array = new long[values.size()];
@@ -237,15 +245,23 @@ public final class Snbt {
             if (token.equals("false")) return (byte) 0;
             try {
                 char suffix = Character.toLowerCase(token.charAt(token.length() - 1));
-                String number = "bslfd".indexOf(suffix) >= 0
-                        ? token.substring(0, token.length() - 1) : token;
-                return switch ("bslfd".indexOf(suffix) >= 0 ? suffix : 0) {
+                boolean suffixed = "bslfd".indexOf(suffix) >= 0;
+                String number = suffixed ? token.substring(0, token.length() - 1) : token;
+                if (!suffixed) {
+                    if (number.matches("[-+]?\\d+")) return Integer.valueOf(number);
+                    if (number.matches("[-+]?(?:\\d+\\.\\d*|\\d*\\.\\d+)(?:[eE][-+]?\\d+)?")
+                            || number.matches("[-+]?\\d+[eE][-+]?\\d+")) {
+                        return Double.valueOf(number);
+                    }
+                    return token;
+                }
+                return switch (suffix) {
                     case 'b' -> Byte.valueOf(number);
                     case 's' -> Short.valueOf(number);
                     case 'l' -> Long.valueOf(number);
                     case 'f' -> Float.valueOf(number);
                     case 'd' -> Double.valueOf(number);
-                    default -> number.matches("[-+]?\\d+") ? Integer.valueOf(number) : token;
+                    default -> token;
                 };
             } catch (NumberFormatException ignored) {
                 return token;
