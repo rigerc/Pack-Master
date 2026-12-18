@@ -55,6 +55,8 @@ configurations {
 }
 
 dependencies {
+    implementation 'com.google.code.gson:gson:2.10.1'
+
     compileOnly "mezz.jei:jei-1.21.1-neoforge-api:${jei_version}"
     localRuntime "mezz.jei:jei-1.21.1-neoforge:${jei_version}"
 
