@@ -245,18 +245,18 @@ public final class Snbt {
         }
 
         private String string() {
-            expect('"');
+            char quote = input.charAt(at++);
             StringBuilder result = new StringBuilder();
             while (!done()) {
                 char c = input.charAt(at++);
                 if (c == quote) return result.toString();
-                if (c == '\\\\') {
+                if (c == '\\') {
                     if (done()) throw error("Unterminated escape");
                     char escaped = input.charAt(at++);
                     result.append(switch (escaped) {
-                        case 'n' -> '\\n';
-                        case 'r' -> '\\r';
-                        case 't' -> '\\t';
+                        case 'n' -> '\n';
+                        case 'r' -> '\r';
+                        case 't' -> '\t';
                         default -> escaped;
                     });
                 } else result.append(c);
